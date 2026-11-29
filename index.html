@@ -32,7 +32,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding-bottom: 90px;
+      padding-bottom: 92px;
     }
     header {
       position: sticky;
@@ -308,6 +308,10 @@
       padding: 16px;
     }
     .modal h3 { margin: 0 0 10px; color: var(--espresso); }
+    .modal label { display: block; font-size: 12px; font-weight: 600; margin-top: 8px; }
+    .modal input, .modal select { width: 100%; margin-top: 4px; }
+    .modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
     .toast {
       position: fixed;
       bottom: 66px;
@@ -350,7 +354,7 @@
       <option value="Shift 1">Shift 1 (AM)</option>
       <option value="Shift 2">Shift 2 (PM)</option>
     </select>
-    <button class="btn btn-crema" onclick="applyAllRestocks()">⚡ Restock to Bar</button>
+    <button class="btn btn-crema" onclick="openAddProduct()">+ Add Product</button>
     <button class="btn btn-ghost" onclick="shiftRollover()">🔄 Shift Rollover</button>
   </div>
 </header>
@@ -363,8 +367,8 @@
 </div>
 
 <div class="search-bar">
-  <input type="text" id="searchInput" placeholder="Search 35 products..." oninput="render()" />
-  <button class="btn btn-outline" onclick="openAddProduct()">+ Item</button>
+  <input type="text" id="searchInput" placeholder="Search products..." oninput="render()" />
+  <button class="btn btn-espresso" onclick="openAddProduct()">+ Add Item</button>
 </div>
 
 <div class="cat-tabs" id="catTabs"></div>
@@ -380,13 +384,13 @@
 <div class="modal-backdrop" id="settingsModal">
   <div class="modal">
     <h3>⚙️ Settings & Cloud Sync</h3>
-    <label style="font-size:12px;font-weight:600;">Branch Name</label>
-    <input type="text" id="branchInput" style="width:100%;margin:4px 0 10px;" placeholder="e.g. RUH-MJZ" />
+    <label>Branch Name</label>
+    <input type="text" id="branchInput" placeholder="e.g. RUH-MJZ" />
 
-    <label style="font-size:12px;font-weight:600;">Google Apps Script Web App URL</label>
-    <input type="text" id="syncUrlInput" style="width:100%;margin:4px 0 10px;" placeholder="https://script.google.com/macros/s/.../exec" />
+    <label>Google Apps Script Web App URL</label>
+    <input type="text" id="syncUrlInput" placeholder="https://script.google.com/macros/s/.../exec" />
 
-    <div style="display:flex;gap:6px;margin-bottom:14px;">
+    <div style="display:flex;gap:6px;margin:12px 0 14px;">
       <button class="btn btn-espresso" onclick="saveSettings()">Save Settings</button>
       <button class="btn btn-outline" onclick="pullFromCloud()">⬇️ Pull Cloud</button>
       <button class="btn btn-outline" onclick="closeModal('settingsModal')">Close</button>
@@ -404,18 +408,42 @@
 <!-- Add Product Modal -->
 <div class="modal-backdrop" id="addModal">
   <div class="modal">
-    <h3>➕ Add Custom Product</h3>
-    <label style="font-size:12px;font-weight:600;">Product Name</label>
-    <input type="text" id="newProdName" style="width:100%;margin:4px 0 10px;" placeholder="e.g. Matcha Ceremonial" />
-    <label style="font-size:12px;font-weight:600;">Category</label>
-    <select id="newProdCat" style="width:100%;margin:4px 0 12px;">
+    <h3>➕ Add New Item / Product</h3>
+    <label>Product Name</label>
+    <input type="text" id="newProdName" placeholder="e.g. Matcha Ceremonial / Spanish Syrup" />
+
+    <label>Category</label>
+    <select id="newProdCat">
       <option value="Coffee Beans">Coffee Beans</option>
       <option value="Milks">Milks</option>
       <option value="Pastries & Chocolates">Pastries & Chocolates</option>
       <option value="Bottled Beverages">Bottled Beverages</option>
     </select>
-    <div style="display:flex;gap:6px;">
-      <button class="btn btn-espresso" onclick="addNewProduct()">Add Product</button>
+
+    <div class="modal-grid">
+      <div>
+        <label>Initial Storage Qty</label>
+        <input type="number" id="newProdStorage" value="0" min="0" />
+      </div>
+      <div>
+        <label>Initial Bar Qty</label>
+        <input type="number" id="newProdBar" value="0" min="0" />
+      </div>
+    </div>
+
+    <div class="modal-grid">
+      <div>
+        <label>Production Date (Optional)</label>
+        <input type="date" id="newProdDate" />
+      </div>
+      <div>
+        <label>Expiration Date (Optional)</label>
+        <input type="date" id="newProdExp" />
+      </div>
+    </div>
+
+    <div style="display:flex;gap:6px;margin-top:14px;">
+      <button class="btn btn-espresso" onclick="addNewProduct()">Save Product</button>
       <button class="btn btn-outline" onclick="closeModal('addModal')">Cancel</button>
     </div>
   </div>
@@ -469,7 +497,7 @@ const BASE_CATALOG = [
   { id: 'BV-06', name: 'Sparkling Water', cat: 'Bottled Beverages' }
 ];
 
-const STORAGE_KEY = 'cafe_inv_v3_state';
+const STORAGE_KEY = 'cafe_inv_v4_auto_state';
 let activeCat = 'All';
 let openBatches = {};
 let lastDeletedBackup = null;
@@ -505,7 +533,7 @@ function loadState() {
     logs: Array.isArray(saved?.logs) ? saved.logs : []
   };
 
-  // Self-healing watchdog: keep all 35 base items unless explicitly deleted
+  // Self-healing watchdog: keeps all 35 base items unless explicitly deleted
   const existingMap = new Map(state.items.map(i => [i.id, i]));
   BASE_CATALOG.forEach(base => {
     if (!state.deletedProductIds.includes(base.id) && !existingMap.has(base.id)) {
@@ -527,10 +555,16 @@ function persist(triggerCloud = true) {
   }
 }
 
+// Storage Ending automatically includes Storage Open + Delivery/In + Batch lots - To Bar
 function getStorageEnding(item) {
   const batchSum = (item.batches || []).reduce((s, b) => s + (Number(b.qty) || 0), 0);
   const baseStorage = (Number(item.storageOpen) || 0) + (Number(item.deliveryIn) || 0) - (Number(item.restockToBar) || 0);
   return Math.max(0, baseStorage + batchSum);
+}
+
+// Effective Bar Opening = Base Bar Open + To Bar transfer
+function getEffectiveBarOpen(item) {
+  return (Number(item.barOpen) || 0) + (Number(item.restockToBar) || 0);
 }
 
 function getExpiryStatus(item) {
@@ -561,7 +595,6 @@ function render() {
     return true;
   });
 
-  // Update KPIs across all active items
   let totStorage = 0, totBar = 0, totAlerts = 0;
   appState.items.forEach(it => {
     if (appState.deletedProductIds.includes(it.id)) return;
@@ -585,7 +618,9 @@ function render() {
     html += `<div class="cat-banner"><span>${cat}</span><span>${items.length} items</span></div>`;
     items.forEach(item => {
       const stEnd = getStorageEnding(item);
-      const barUsed = Math.max(0, (Number(item.barOpen) || 0) - (Number(item.barEnding) || 0));
+      const effBarOpen = getEffectiveBarOpen(item);
+      const barEnd = Number(item.barEnding) || 0;
+      const barUsed = Math.max(0, effBarOpen - barEnd);
       const expInfo = getExpiryStatus(item);
       const isBatchOpen = !!openBatches[item.id];
       const batchCount = (item.batches || []).length;
@@ -611,23 +646,26 @@ function render() {
           <div class="zone">
             <div class="zone-title"><span>📦 Storage</span><span>End: ${stEnd}</span></div>
             ${stepperRow(item.id, 'storageOpen', 'Open', item.storageOpen)}
-            ${stepperRow(item.id, 'deliveryIn', 'Deliv / In', item.deliveryIn)}
-            ${stepperRow(item.id, 'restockToBar', 'To Bar', item.restockToBar)}
-            <div class="calc-line"><span>Storage Ending</span><strong>${stEnd}</strong></div>
+            ${stepperRow(item.id, 'deliveryIn', '+ Delivery / In', item.deliveryIn)}
+            ${stepperRow(item.id, 'restockToBar', '→ To Bar', item.restockToBar)}
+            <div class="calc-line"><span>Storage Qty</span><strong>${stEnd}</strong></div>
           </div>
 
           <div class="zone">
-            <div class="zone-title"><span>☕ Bar</span><span>Used: ${barUsed}</span></div>
-            ${stepperRow(item.id, 'barOpen', 'Bar Open', item.barOpen)}
-            ${stepperRow(item.id, 'barEnding', 'Bar End', item.barEnding)}
+            <div class="zone-title"><span>☕ Bar</span><span>Qty: ${barEnd}</span></div>
+            ${stepperRow(item.id, 'barOpen', 'Base Open', item.barOpen)}
+            <div class="calc-line" style="border-top:none;margin-top:0;padding-top:0;margin-bottom:5px;">
+              <span>Total Bar Avail</span><strong>${effBarOpen}</strong>
+            </div>
+            ${stepperRow(item.id, 'barEnding', 'Bar Qty / End', item.barEnding)}
             <div class="calc-line"><span>Bar Used</span><strong>${barUsed}</strong></div>
-            <div class="calc-line"><span>Total Stock</span><strong>${stEnd + (Number(item.barEnding) || 0)}</strong></div>
+            <div class="calc-line"><span>Total Stock</span><strong>${stEnd + barEnd}</strong></div>
           </div>
         </div>
 
         <div class="batch-panel ${isBatchOpen ? 'open' : ''}">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <strong style="font-size:11px;color:var(--espresso);">Batches / Lots (Option B)</strong>
+            <strong style="font-size:11px;color:var(--espresso);">Batches / Lots (Adds to Storage)</strong>
             <button class="btn btn-crema btn-sm" onclick="addBatch('${item.id}')">+ Add Batch</button>
           </div>
           ${(item.batches || []).map((b, idx) => `
@@ -658,11 +696,27 @@ function stepperRow(id, field, label, val) {
     </div>`;
 }
 
+// Instant automatic synchronization when changing Storage Open, Delivery/In, To Bar, or Base Bar Open
+function applyFieldChange(item, field, newVal) {
+  const cleanVal = Math.max(0, Number(newVal) || 0);
+  const oldVal = Number(item[field]) || 0;
+  const diff = cleanVal - oldVal;
+  item[field] = cleanVal;
+
+  if (field === 'restockToBar') {
+    // Automatically reflect transferred stock inside Bar Qty / End
+    item.barEnding = Math.max(0, (Number(item.barEnding) || 0) + diff);
+  } else if (field === 'barOpen') {
+    // Keep Bar Qty / End aligned when setting opening bar stock
+    item.barEnding = Math.max(0, (Number(item.barEnding) || 0) + diff);
+  }
+}
+
 function stepVal(id, field, delta) {
   const item = appState.items.find(i => i.id === id);
   if (!item) return;
-  item[field] = Math.max(0, (Number(item[field]) || 0) + delta);
-  if (field === 'barOpen' && item.barEnding === 0 && delta > 0) item.barEnding = item.barOpen;
+  const nextVal = Math.max(0, (Number(item[field]) || 0) + delta);
+  applyFieldChange(item, field, nextVal);
   persist();
   render();
 }
@@ -670,7 +724,7 @@ function stepVal(id, field, delta) {
 function setVal(id, field, raw) {
   const item = appState.items.find(i => i.id === id);
   if (!item) return;
-  item[field] = Math.max(0, Number(raw) || 0);
+  applyFieldChange(item, field, raw);
   persist();
   render();
 }
@@ -703,24 +757,6 @@ function removeBatch(id, idx) {
   render();
 }
 
-function applyAllRestocks() {
-  let moved = 0;
-  appState.items.forEach(item => {
-    const r = Number(item.restockToBar) || 0;
-    if (r > 0) {
-      item.storageOpen = Math.max(0, (Number(item.storageOpen) || 0) + (Number(item.deliveryIn) || 0) - r);
-      item.deliveryIn = 0;
-      item.restockToBar = 0;
-      item.barOpen = (Number(item.barOpen) || 0) + r;
-      item.barEnding = (Number(item.barEnding) || 0) + r;
-      moved += r;
-    }
-  });
-  persist();
-  render();
-  showToast(moved > 0 ? `Transferred ${moved} units to Bar!` : 'No Restock qty entered.');
-}
-
 function shiftRollover() {
   if (!confirm(`Complete ${appState.shift} rollover and carry ending counts to next shift?`)) return;
   const snapshot = appState.items
@@ -733,7 +769,7 @@ function shiftRollover() {
       name: i.name,
       storageEnd: getStorageEnding(i),
       barEnd: Number(i.barEnding) || 0,
-      barUsed: Math.max(0, (Number(i.barOpen) || 0) - (Number(i.barEnding) || 0))
+      barUsed: Math.max(0, getEffectiveBarOpen(i) - (Number(i.barEnding) || 0))
     }));
   appState.logs.push(...snapshot);
 
@@ -838,20 +874,46 @@ function saveSettings() {
   showToast('Settings saved!');
 }
 
-function openAddProduct() { document.getElementById('addModal').classList.add('open'); }
+function openAddProduct() {
+  document.getElementById('newProdName').value = '';
+  document.getElementById('newProdStorage').value = '0';
+  document.getElementById('newProdBar').value = '0';
+  document.getElementById('newProdDate').value = appState.date;
+  document.getElementById('newProdExp').value = '';
+  document.getElementById('addModal').classList.add('open');
+}
+
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 
 function addNewProduct() {
   const name = document.getElementById('newProdName').value.trim();
   const cat = document.getElementById('newProdCat').value;
-  if (!name) return;
+  const initStorage = Math.max(0, Number(document.getElementById('newProdStorage').value) || 0);
+  const initBar = Math.max(0, Number(document.getElementById('newProdBar').value) || 0);
+  const prodDate = document.getElementById('newProdDate').value;
+  const expDate = document.getElementById('newProdExp').value;
+
+  if (!name) {
+    showToast('Please enter a product name.');
+    return;
+  }
+
   const id = 'CUST-' + Date.now().toString().slice(-4);
-  appState.items.push(defaultItemState({ id, name, cat }));
-  document.getElementById('newProdName').value = '';
+  const newItem = defaultItemState({ id, name, cat });
+  newItem.storageOpen = initStorage;
+  newItem.barOpen = initBar;
+  newItem.barEnding = initBar;
+
+  if (expDate) {
+    newItem.batches.push({ code: 'LOT-1', qty: 0, prod: prodDate || appState.date, exp: expDate });
+  }
+
+  appState.items.push(newItem);
+  activeCat = 'All';
   persist();
   render();
   closeModal('addModal');
-  showToast(`Added ${name}`);
+  showToast(`Added "${name}" to ${cat}!`);
 }
 
 function updateMeta() {
@@ -903,13 +965,14 @@ async function pullFromCloud() {
 }
 
 function exportCSV() {
-  const rows = [['Date','Shift','Code','Product','Category','Storage Open','Delivery In','Restock','Storage End','Bar Open','Bar End','Bar Used','Total']];
+  const rows = [['Date','Shift','Code','Product','Category','Storage Open','Delivery In','To Bar','Storage Qty','Bar Base Open','Total Bar Avail','Bar End','Bar Used','Total Stock']];
   appState.items.forEach(i => {
     if (appState.deletedProductIds.includes(i.id)) return;
     const stEnd = getStorageEnding(i);
+    const effBarOpen = getEffectiveBarOpen(i);
     const barEnd = Number(i.barEnding) || 0;
-    const barUsed = Math.max(0, (Number(i.barOpen) || 0) - barEnd);
-    rows.push([appState.date, appState.shift, i.id, `"${i.name}"`, `"${i.cat}"`, i.storageOpen, i.deliveryIn, i.restockToBar, stEnd, i.barOpen, barEnd, barUsed, stEnd + barEnd]);
+    const barUsed = Math.max(0, effBarOpen - barEnd);
+    rows.push([appState.date, appState.shift, i.id, `"${i.name}"`, `"${i.cat}"`, i.storageOpen, i.deliveryIn, i.restockToBar, stEnd, i.barOpen, effBarOpen, barEnd, barUsed, stEnd + barEnd]);
   });
   const blob = new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' });
   const a = document.createElement('a');
