@@ -99,6 +99,7 @@
     }
     .btn-crema { background: var(--crema); color: #fff; }
     .btn-espresso { background: var(--espresso); color: #fff; }
+    .btn-ok { background: #2e7d32; color: #fff; }
     .btn-outline { background: #fff; color: var(--espresso); border: 1px solid var(--border); }
     .btn-ghost { background: rgba(255,255,255,0.14); color: #fff; }
     .btn-danger { background: #fee2e2; color: #991b1b; }
@@ -268,7 +269,7 @@
     .batch-panel.open { display: block; }
     .batch-hdr-row {
       display: grid;
-      grid-template-columns: 1.1fr 0.7fr 1fr 1fr auto;
+      grid-template-columns: 1fr 0.65fr 0.95fr 0.95fr auto;
       gap: 4px;
       font-size: 10px;
       font-weight: 700;
@@ -278,17 +279,33 @@
     }
     .batch-item {
       display: grid;
-      grid-template-columns: 1.1fr 0.7fr 1fr 1fr auto;
+      grid-template-columns: 1fr 0.65fr 0.95fr 0.95fr auto;
       gap: 4px;
       align-items: center;
       margin-bottom: 5px;
       font-size: 11px;
     }
     .batch-item input { padding: 4px; font-size: 11px; width: 100%; }
+    .batch-actions {
+      display: flex;
+      gap: 3px;
+      align-items: center;
+    }
+    .posted-tag {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 6px;
+      border-radius: 5px;
+      background: var(--ok-bg);
+      color: var(--ok-text);
+      white-space: nowrap;
+    }
     .batch-total-bar {
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
       margin-top: 6px;
       padding-top: 6px;
       border-top: 1px dashed var(--border);
@@ -465,11 +482,10 @@
         <thead>
           <tr>
             <th>Product</th>
-            <th>Open</th>
-            <th>Deliv</th>
-            <th>Batch</th>
+            <th>Delivery In</th>
+            <th>Batches</th>
             <th>To Bar</th>
-            <th>Storage</th>
+            <th>Total Storage</th>
             <th>Bar Qty</th>
             <th>Used</th>
             <th>All Stock</th>
@@ -527,7 +543,7 @@
 
     <div class="modal-grid">
       <div>
-        <label>Initial Storage Qty</label>
+        <label>Initial Delivery In Qty</label>
         <input type="number" id="newProdStorage" value="0" min="0" />
       </div>
       <div>
@@ -623,7 +639,6 @@ function defaultItemState(item) {
     id: item.id,
     name: item.name,
     cat: item.cat,
-    storageOpen: 0,
     deliveryIn: 0,
     restockToBar: 0,
     barStart: 0,
@@ -666,16 +681,26 @@ function loadState() {
   state.items = state.items.map(it => {
     const currentBar = Number(it.barOpen ?? it.baseOpen ?? it.barQty ?? 0) || 0;
     const savedStart = it.barStart !== undefined ? Number(it.barStart) : (currentBar + (Number(it.barEnding ?? 0) || 0));
+    // Fold any legacy storageOpen into deliveryIn so previous storage counts are never lost
+    const legacyOpen = Number(it.storageOpen ?? it.open ?? 0) || 0;
+    const rawDeliv = Number(it.deliveryIn ?? it.delivery ?? 0) || 0;
+    const batches = Array.isArray(it.batches) ? it.batches.map(b => ({
+      code: b.code || '',
+      qty: Number(b.qty) || 0,
+      prod: b.prod || '',
+      exp: b.exp || '',
+      addedToDelivery: !!b.addedToDelivery
+    })) : [];
+
     return {
       id: it.id,
       name: it.name,
       cat: it.cat,
-      storageOpen: Number(it.storageOpen ?? it.open ?? 0) || 0,
-      deliveryIn: Number(it.deliveryIn ?? it.delivery ?? 0) || 0,
+      deliveryIn: legacyOpen + rawDeliv,
       restockToBar: Number(it.restockToBar ?? it.toBar ?? 0) || 0,
       barStart: Math.max(currentBar, savedStart),
       barOpen: currentBar,
-      batches: Array.isArray(it.batches) ? it.batches : []
+      batches
     };
   });
 
@@ -727,10 +752,76 @@ function getBatchQtySum(item) {
   return (item.batches || []).reduce((s, b) => s + (Number(b.qty) || 0), 0);
 }
 
+// Batches that have NOT been posted to Delivery In yet still add to Total Storage;
+// once posted to Delivery In, their qty is already inside item.deliveryIn so we avoid double-counting.
+function getUnpostedBatchQty(item) {
+  return (item.batches || []).reduce((s, b) => s + (b.addedToDelivery ? 0 : (Number(b.qty) || 0)), 0);
+}
+
+
+function getFifoOrderedIndices(batches) {
+  return batches
+    .map((b, idx) => ({ b, idx }))
+    .sort((a, b) => {
+      const pa = a.b.prod || '9999-12-31';
+      const pb = b.b.prod || '9999-12-31';
+      if (pa < pb) return -1;
+      if (pa > pb) return 1;
+      return a.idx - b.idx;
+    })
+    .map(x => x.idx);
+}
+
+function applyFifoToBarTransfer(item, diff) {
+  if (!Array.isArray(item.batches)) item.batches = [];
+  if (diff > 0) {
+    let remaining = diff;
+    const order = getFifoOrderedIndices(item.batches);
+    for (const idx of order) {
+      if (remaining <= 0) break;
+      const batch = item.batches[idx];
+      const avail = Math.max(0, Number(batch.qty) || 0);
+      if (avail > 0) {
+        const take = Math.min(avail, remaining);
+        batch.qty = avail - take;
+        batch.fifoDeducted = (Number(batch.fifoDeducted) || 0) + take;
+        remaining -= take;
+      }
+    }
+    if (remaining > 0) {
+      item.deliveryIn = Math.max(0, (Number(item.deliveryIn) || 0) - remaining);
+      item.directDeducted = (Number(item.directDeducted) || 0) + remaining;
+    }
+  } else if (diff < 0) {
+    let restore = Math.abs(diff);
+    const directRest = Math.min(restore, Number(item.directDeducted) || 0);
+    if (directRest > 0) {
+      item.deliveryIn = (Number(item.deliveryIn) || 0) + directRest;
+      item.directDeducted = (Number(item.directDeducted) || 0) - directRest;
+      restore -= directRest;
+    }
+    const order = getFifoOrderedIndices(item.batches);
+    for (const idx of order) {
+      if (restore <= 0) break;
+      const batch = item.batches[idx];
+      const canRestore = Math.max(0, Number(batch.fifoDeducted) || 0);
+      if (canRestore > 0) {
+        const putBack = Math.min(canRestore, restore);
+        batch.qty = (Number(batch.qty) || 0) + putBack;
+        batch.fifoDeducted = canRestore - putBack;
+        restore -= putBack;
+      }
+    }
+  }
+}
+
 function getStorageEnding(item) {
-  const batchSum = getBatchQtySum(item);
-  const baseStorage = (Number(item.storageOpen) || 0) + (Number(item.deliveryIn) || 0) - (Number(item.restockToBar) || 0);
-  return Math.max(0, baseStorage + batchSum);
+  const unposted = getUnpostedBatchQty(item);
+  // If batches were used for FIFO deduction, restockToBar already reduced batch qty / deliveryIn
+  const hasFifoTracks = (item.batches || []).some(b => (Number(b.fifoDeducted) || 0) > 0) || ((Number(item.directDeducted) || 0) > 0);
+  const transferPenalty = hasFifoTracks ? 0 : (Number(item.restockToBar) || 0);
+  const netStorage = (Number(item.deliveryIn) || 0) - transferPenalty + unposted;
+  return Math.max(0, netStorage);
 }
 
 function getBarUsed(item) {
@@ -794,11 +885,13 @@ function render() {
     items.forEach(item => {
       const stEnd = getStorageEnding(item);
       const batchSum = getBatchQtySum(item);
+      const unpostedSum = getUnpostedBatchQty(item);
       const barQty = Number(item.barOpen) || 0;
       const barUsed = getBarUsed(item);
       const expInfo = getExpiryStatus(item);
       const isBatchOpen = !!openBatches[item.id] || (item.batches && item.batches.length > 0);
       const batchCount = (item.batches || []).length;
+      const hasPending = (item.batches || []).some(b => !b.addedToDelivery && (Number(b.qty) || 0) > 0);
 
       html += `
       <div class="card">
@@ -808,11 +901,11 @@ function render() {
             <div class="prod-meta">
               <span>${item.id}</span>
               <span class="badge ${expInfo.cls}">${expInfo.label}</span>
-              ${batchCount ? `<span>• ${batchCount} batch (${batchSum} in batches)</span>` : ''}
+              ${batchCount ? `<span>• ${batchCount} batch (${batchSum} total)</span>` : ''}
             </div>
           </div>
           <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
-            <button class="btn btn-crema btn-sm" onclick="addBatch('${item.id}')">+ Add Item / Batch</button>
+            <button class="btn btn-crema btn-sm" onclick="addBatch('${item.id}')">+ Add Item / Batch #</button>
             <button class="btn btn-outline btn-sm" onclick="toggleBatch('${item.id}')">📦 Batches (${batchCount})</button>
             <button class="btn btn-danger btn-sm" onclick="deleteProduct('${item.id}')">🗑️</button>
           </div>
@@ -822,10 +915,9 @@ function render() {
           <div class="zone">
             <div>
               <div class="zone-title"><span>📦 Storage</span><span>Total: ${stEnd}</span></div>
-              ${stepperRow(item.id, 'storageOpen', 'Open', item.storageOpen)}
-              ${stepperRow(item.id, 'deliveryIn', '+ Delivery / In', item.deliveryIn)}
+              ${stepperRow(item.id, 'deliveryIn', '+ Delivery In', item.deliveryIn)}
               ${stepperRow(item.id, 'restockToBar', '→ To Bar', item.restockToBar)}
-              ${batchCount ? `<div class="calc-line" style="border-top:none;margin-top:0;padding-top:0;"><span>+ Added Batches</span><strong>+${batchSum}</strong></div>` : ''}
+              ${unpostedSum > 0 ? `<div class="calc-line" style="border-top:none;margin-top:0;padding-top:0;"><span>Pending Batch Qty</span><strong>+${unpostedSum}</strong></div>` : ''}
             </div>
             <div class="calc-line"><span>Total Storage</span><strong>${stEnd}</strong></div>
           </div>
@@ -841,9 +933,12 @@ function render() {
         </div>
 
         <div class="batch-panel ${isBatchOpen ? 'open' : ''}">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <strong style="font-size:11px;color:var(--espresso);">Same Item — Different Batch Numbers (Auto-Totaled in Storage)</strong>
-            <button class="btn btn-espresso btn-sm" onclick="addBatch('${item.id}')">+ Add Batch</button>
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
+            <strong style="font-size:11px;color:var(--espresso);">FIFO Auto-Deduct by Earliest Prod Date • Add Batch # → Delivery In</strong>
+            <div style="display:flex;gap:4px;">
+              ${hasPending ? `<button class="btn btn-ok btn-sm" onclick="addAllBatchesToDelivery('${item.id}')">📥 Add All to Delivery In</button>` : ''}
+              <button class="btn btn-espresso btn-sm" onclick="addBatch('${item.id}')">+ Add Batch #</button>
+            </div>
           </div>
           ${(item.batches || []).length ? `
             <div class="batch-hdr-row">
@@ -851,7 +946,7 @@ function render() {
               <span>Qty</span>
               <span>Prod Date</span>
               <span>Exp Date</span>
-              <span></span>
+              <span>Delivery In</span>
             </div>
           ` : ''}
           ${(item.batches || []).map((b, idx) => `
@@ -860,13 +955,19 @@ function render() {
               <input type="number" placeholder="Qty" min="0" value="${b.qty || 0}" onchange="updateBatch('${item.id}',${idx},'qty',Number(this.value))" />
               <input type="date" title="Prod Date" value="${b.prod || ''}" onchange="updateBatch('${item.id}',${idx},'prod',this.value)" />
               <input type="date" title="Exp Date" value="${b.exp || ''}" onchange="updateBatch('${item.id}',${idx},'exp',this.value)" />
-              <button class="btn btn-danger btn-sm" onclick="removeBatch('${item.id}',${idx})">✕</button>
+              <div class="batch-actions">
+                ${b.addedToDelivery
+                  ? `<span class="posted-tag" title="Already added to Delivery In">✓ In Deliv</span>`
+                  : `<button class="btn btn-ok btn-sm" title="Add this batch qty to Delivery In" onclick="addBatchToDelivery('${item.id}',${idx})">+ Deliv In</button>`
+                }
+                <button class="btn btn-danger btn-sm" onclick="removeBatch('${item.id}',${idx})">✕</button>
+              </div>
             </div>
-          `).join('') || '<div style="font-size:11px;color:var(--muted);">Click "+ Add Item / Batch" to log another batch number of this product into Storage.</div>'}
+          `).join('') || '<div style="font-size:11px;color:var(--muted);">Click "+ Add Item / Batch #" to log a batch number, then click "+ Deliv In" to add its qty to Delivery In.</div>'}
           ${(item.batches || []).length ? `
             <div class="batch-total-bar">
-              <span>Total from ${batchCount} Batch(es) Added to Storage:</span>
-              <span>+${batchSum} (Total Storage: ${stEnd})</span>
+              <span>Total across ${batchCount} Batch(es): ${batchSum}</span>
+              <span>Delivery In: ${item.deliveryIn} | Total Storage: ${stEnd}</span>
             </div>
           ` : ''}
         </div>
@@ -888,9 +989,6 @@ function stepperRow(id, field, label, val) {
     </div>`;
 }
 
-// Restocking via "To Bar" increases both Bar Start baseline and current Bar Qty.
-// Lowering Bar Qty directly reflects consumption (Bar Used = barStart - barOpen).
-// Raising Bar Qty above barStart raises the baseline so Bar Used stays 0.
 function applyFieldChange(item, field, newVal) {
   const cleanVal = Math.max(0, Number(newVal) || 0);
   const oldVal = Number(item[field]) || 0;
@@ -898,6 +996,7 @@ function applyFieldChange(item, field, newVal) {
   item[field] = cleanVal;
 
   if (field === 'restockToBar') {
+    applyFifoToBarTransfer(item, diff);
     item.barOpen = Math.max(0, (Number(item.barOpen) || 0) + diff);
     item.barStart = Math.max(item.barOpen, (Number(item.barStart) || 0) + diff);
   } else if (field === 'barOpen') {
@@ -935,7 +1034,13 @@ function toggleBatch(id) {
 function addBatch(id) {
   const item = appState.items.find(i => i.id === id);
   if (!item) return;
-  item.batches.push({ code: `BATCH-${item.batches.length + 1}`, qty: 0, prod: appState.date, exp: '' });
+  item.batches.push({
+    code: `BATCH-${item.batches.length + 1}`,
+    qty: 0,
+    prod: appState.date,
+    exp: '',
+    addedToDelivery: false
+  });
   openBatches[id] = true;
   persist();
   render();
@@ -944,14 +1049,67 @@ function addBatch(id) {
 function updateBatch(id, idx, key, val) {
   const item = appState.items.find(i => i.id === id);
   if (!item || !item.batches[idx]) return;
-  item.batches[idx][key] = val;
+  const batch = item.batches[idx];
+
+  // If this batch was already added to Delivery In and its qty changes, adjust deliveryIn by the difference
+  if (key === 'qty' && batch.addedToDelivery) {
+    const newQty = Math.max(0, Number(val) || 0);
+    const oldQty = Number(batch.qty) || 0;
+    const diff = newQty - oldQty;
+    item.deliveryIn = Math.max(0, (Number(item.deliveryIn) || 0) + diff);
+    batch.qty = newQty;
+  } else {
+    batch[key] = key === 'qty' ? Math.max(0, Number(val) || 0) : val;
+  }
   persist();
   render();
 }
 
-function removeBatch(id, idx) {
+function addBatchToDelivery(id, idx) {
+  const item = appState.items.find(i => i.id === id);
+  if (!item || !item.batches[idx]) return;
+  const batch = item.batches[idx];
+  const qty = Math.max(0, Number(batch.qty) || 0);
+  if (qty <= 0) {
+    showToast('Lagyan muna ng Qty ang batch bago i-add sa Delivery In.');
+    return;
+  }
+  if (batch.addedToDelivery) return;
+  item.deliveryIn = (Number(item.deliveryIn) || 0) + qty;
+  batch.addedToDelivery = true;
+  persist();
+  render();
+  showToast(`Added +${qty} (${batch.code || 'Batch'}) to Delivery In!`);
+}
+
+function addAllBatchesToDelivery(id) {
   const item = appState.items.find(i => i.id === id);
   if (!item) return;
+  let addedTotal = 0;
+  item.batches.forEach(b => {
+    const q = Math.max(0, Number(b.qty) || 0);
+    if (!b.addedToDelivery && q > 0) {
+      addedTotal += q;
+      b.addedToDelivery = true;
+    }
+  });
+  if (addedTotal > 0) {
+    item.deliveryIn = (Number(item.deliveryIn) || 0) + addedTotal;
+    persist();
+    render();
+    showToast(`Added +${addedTotal} from batches to Delivery In!`);
+  } else {
+    showToast('Walang bagong batch qty na ia-add.');
+  }
+}
+
+function removeBatch(id, idx) {
+  const item = appState.items.find(i => i.id === id);
+  if (!item || !item.batches[idx]) return;
+  const batch = item.batches[idx];
+  if (batch.addedToDelivery) {
+    item.deliveryIn = Math.max(0, (Number(item.deliveryIn) || 0) - (Number(batch.qty) || 0));
+  }
   item.batches.splice(idx, 1);
   persist();
   render();
@@ -975,11 +1133,10 @@ function shiftRollover() {
 
   appState.items.forEach(i => {
     const stEnd = getStorageEnding(i);
-    i.storageOpen = stEnd;
-    i.deliveryIn = 0;
+    // Carry remaining storage forward in Delivery In since Open field was removed
+    i.deliveryIn = stEnd;
     i.restockToBar = 0;
     i.batches = [];
-    // Carry remaining Bar Qty as the new shift's starting Bar Qty (resets Bar Used to 0)
     i.barStart = Number(i.barOpen) || 0;
   });
 
@@ -1055,7 +1212,6 @@ function openReportModal() {
     const used = getBarUsed(i);
     return `<tr>
       <td><strong>${i.name}</strong></td>
-      <td>${i.storageOpen}</td>
       <td>${i.deliveryIn}</td>
       <td>${bSum}</td>
       <td>${i.restockToBar}</td>
@@ -1145,7 +1301,7 @@ function closeModal(id) { document.getElementById(id).classList.remove('open'); 
 function addNewProduct() {
   const name = document.getElementById('newProdName').value.trim();
   const cat = document.getElementById('newProdCat').value;
-  const initStorage = Math.max(0, Number(document.getElementById('newProdStorage').value) || 0);
+  const initDeliv = Math.max(0, Number(document.getElementById('newProdStorage').value) || 0);
   const initBar = Math.max(0, Number(document.getElementById('newProdBar').value) || 0);
   const prodDate = document.getElementById('newProdDate').value;
   const expDate = document.getElementById('newProdExp').value;
@@ -1157,12 +1313,18 @@ function addNewProduct() {
 
   const id = 'CUST-' + Date.now().toString().slice(-4);
   const newItem = defaultItemState({ id, name, cat });
-  newItem.storageOpen = initStorage;
+  newItem.deliveryIn = initDeliv;
   newItem.barStart = initBar;
   newItem.barOpen = initBar;
 
   if (expDate) {
-    newItem.batches.push({ code: 'BATCH-1', qty: 0, prod: prodDate || appState.date, exp: expDate });
+    newItem.batches.push({
+      code: 'BATCH-1',
+      qty: initDeliv,
+      prod: prodDate || appState.date,
+      exp: expDate,
+      addedToDelivery: initDeliv > 0
+    });
   }
 
   appState.items.push(newItem);
@@ -1222,14 +1384,14 @@ async function pullFromCloud() {
 }
 
 function exportCSV() {
-  const rows = [['Date','Shift','Code','Product','Category','Storage Open','Delivery In','Batches Qty','To Bar','Total Storage','Bar Qty','Bar Used','All Stock']];
+  const rows = [['Date','Shift','Code','Product','Category','Delivery In','Batches Qty','To Bar','Total Storage','Bar Qty','Bar Used','All Stock']];
   appState.items.forEach(i => {
     if (appState.deletedProductIds.includes(i.id)) return;
     const stEnd = getStorageEnding(i);
     const batchSum = getBatchQtySum(i);
     const barQty = Number(i.barOpen) || 0;
     const barUsed = getBarUsed(i);
-    rows.push([appState.date, appState.shift, i.id, `"${i.name}"`, `"${i.cat}"`, i.storageOpen, i.deliveryIn, batchSum, i.restockToBar, stEnd, barQty, barUsed, stEnd + barQty]);
+    rows.push([appState.date, appState.shift, i.id, `"${i.name}"`, `"${i.cat}"`, i.deliveryIn, batchSum, i.restockToBar, stEnd, barQty, barUsed, stEnd + barQty]);
   });
   const blob = new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' });
   const a = document.createElement('a');
