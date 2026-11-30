@@ -599,7 +599,6 @@ const BASE_CATALOG = [
   { id: 'BV-06', name: 'Sparkling Water', cat: 'Bottled Beverages' }
 ];
 
-// Unified permanent storage key + automatic fallback migration from all previous versions
 const STORAGE_KEY = 'cafe_inv_master_state';
 const LEGACY_KEYS = [
   'cafe_inv_v6_barqty_state',
@@ -661,7 +660,6 @@ function loadState() {
     logs: Array.isArray(saved?.logs) ? saved.logs : []
   };
 
-  // Normalize older field names so no counts are lost during recovery
   state.items = state.items.map(it => ({
     id: it.id,
     name: it.name,
@@ -674,7 +672,6 @@ function loadState() {
     batches: Array.isArray(it.batches) ? it.batches : []
   }));
 
-  // Self-healing watchdog: always ensure all 35 base products exist unless explicitly deleted
   const existingMap = new Map(state.items.map(i => [i.id, i]));
   BASE_CATALOG.forEach(base => {
     if (!state.deletedProductIds.includes(base.id) && !existingMap.has(base.id)) {
@@ -682,7 +679,6 @@ function loadState() {
     }
   });
 
-  // Safety guard: if somehow all 35 got wiped, restore them automatically
   if (state.items.filter(i => !state.deletedProductIds.includes(i.id)).length === 0) {
     state.deletedProductIds = [];
     BASE_CATALOG.forEach(base => {
