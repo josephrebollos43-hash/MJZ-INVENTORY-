@@ -257,11 +257,22 @@
     .batch-panel {
       margin-top: 8px;
       background: #f5efe6;
+      border: 1px solid var(--border);
       border-radius: 8px;
       padding: 8px;
       display: none;
     }
     .batch-panel.open { display: block; }
+    .batch-hdr-row {
+      display: grid;
+      grid-template-columns: 1.1fr 0.7fr 1fr 1fr auto;
+      gap: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 4px;
+      padding: 0 2px;
+    }
     .batch-item {
       display: grid;
       grid-template-columns: 1.1fr 0.7fr 1fr 1fr auto;
@@ -271,6 +282,17 @@
       font-size: 11px;
     }
     .batch-item input { padding: 4px; font-size: 11px; width: 100%; }
+    .batch-total-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--border);
+      font-size: 11px;
+      color: var(--espresso);
+      font-weight: 700;
+    }
 
     .bottom-bar {
       position: fixed;
@@ -360,15 +382,15 @@
 </header>
 
 <div class="kpi-bar">
-  <div class="kpi"><div class="kpi-val" id="kpiStorage">0</div><div class="kpi-lbl">Storage</div></div>
-  <div class="kpi"><div class="kpi-val" id="kpiBar">0</div><div class="kpi-lbl">Bar Stock</div></div>
-  <div class="kpi"><div class="kpi-val" id="kpiTotal">0</div><div class="kpi-lbl">Total Qty</div></div>
+  <div class="kpi"><div class="kpi-val" id="kpiStorage">0</div><div class="kpi-lbl">Total Storage</div></div>
+  <div class="kpi"><div class="kpi-val" id="kpiBar">0</div><div class="kpi-lbl">End Bar</div></div>
+  <div class="kpi"><div class="kpi-val" id="kpiTotal">0</div><div class="kpi-lbl">All Stock</div></div>
   <div class="kpi"><div class="kpi-val" id="kpiAlerts">0</div><div class="kpi-lbl">Exp Alerts</div></div>
 </div>
 
 <div class="search-bar">
   <input type="text" id="searchInput" placeholder="Search products..." oninput="render()" />
-  <button class="btn btn-espresso" onclick="openAddProduct()">+ Add Item</button>
+  <button class="btn btn-espresso" onclick="openAddProduct()">+ Add Product</button>
 </div>
 
 <div class="cat-tabs" id="catTabs"></div>
@@ -408,7 +430,7 @@
 <!-- Add Product Modal -->
 <div class="modal-backdrop" id="addModal">
   <div class="modal">
-    <h3>➕ Add New Item / Product</h3>
+    <h3>➕ Add New Product</h3>
     <label>Product Name</label>
     <input type="text" id="newProdName" placeholder="e.g. Matcha Ceremonial / Spanish Syrup" />
 
@@ -497,7 +519,7 @@ const BASE_CATALOG = [
   { id: 'BV-06', name: 'Sparkling Water', cat: 'Bottled Beverages' }
 ];
 
-const STORAGE_KEY = 'cafe_inv_v4_auto_state';
+const STORAGE_KEY = 'cafe_inv_v5_batch_state';
 let activeCat = 'All';
 let openBatches = {};
 let lastDeletedBackup = null;
@@ -511,9 +533,9 @@ function defaultItemState(item) {
     storageOpen: 0,
     deliveryIn: 0,
     restockToBar: 0,
-    barOpen: 0,
-    barEnding: 0,
-    batches: []
+    barOpen: 0,      // Bar Qty (Opening)
+    barEnding: 0,    // End Bar (Remaining count on bar)
+    batches: []      // Multi-batch entries (same item, different batch numbers)
   };
 }
 
@@ -555,14 +577,18 @@ function persist(triggerCloud = true) {
   }
 }
 
-// Storage Ending automatically includes Storage Open + Delivery/In + Batch lots - To Bar
+function getBatchQtySum(item) {
+  return (item.batches || []).reduce((s, b) => s + (Number(b.qty) || 0), 0);
+}
+
+// Total Storage = Storage Open + Delivery/In + Sum of all added Batches - To Bar
 function getStorageEnding(item) {
-  const batchSum = (item.batches || []).reduce((s, b) => s + (Number(b.qty) || 0), 0);
+  const batchSum = getBatchQtySum(item);
   const baseStorage = (Number(item.storageOpen) || 0) + (Number(item.deliveryIn) || 0) - (Number(item.restockToBar) || 0);
   return Math.max(0, baseStorage + batchSum);
 }
 
-// Effective Bar Opening = Base Bar Open + To Bar transfer
+// Total Bar Available = Bar Qty + To Bar transfer
 function getEffectiveBarOpen(item) {
   return (Number(item.barOpen) || 0) + (Number(item.restockToBar) || 0);
 }
@@ -618,11 +644,12 @@ function render() {
     html += `<div class="cat-banner"><span>${cat}</span><span>${items.length} items</span></div>`;
     items.forEach(item => {
       const stEnd = getStorageEnding(item);
+      const batchSum = getBatchQtySum(item);
       const effBarOpen = getEffectiveBarOpen(item);
       const barEnd = Number(item.barEnding) || 0;
       const barUsed = Math.max(0, effBarOpen - barEnd);
       const expInfo = getExpiryStatus(item);
-      const isBatchOpen = !!openBatches[item.id];
+      const isBatchOpen = !!openBatches[item.id] || (item.batches && item.batches.length > 0);
       const batchCount = (item.batches || []).length;
 
       html += `
@@ -633,50 +660,67 @@ function render() {
             <div class="prod-meta">
               <span>${item.id}</span>
               <span class="badge ${expInfo.cls}">${expInfo.label}</span>
-              ${batchCount ? `<span>• ${batchCount} batch(es)</span>` : ''}
+              ${batchCount ? `<span>• ${batchCount} batch (${batchSum} in batches)</span>` : ''}
             </div>
           </div>
-          <div style="display:flex;gap:4px;">
-            <button class="btn btn-outline btn-sm" onclick="toggleBatch('${item.id}')">📅 Batch (${batchCount})</button>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
+            <button class="btn btn-crema btn-sm" onclick="addBatch('${item.id}')">+ Add Item / Batch</button>
+            <button class="btn btn-outline btn-sm" onclick="toggleBatch('${item.id}')">📦 Batches (${batchCount})</button>
             <button class="btn btn-danger btn-sm" onclick="deleteProduct('${item.id}')">🗑️</button>
           </div>
         </div>
 
         <div class="grid-2">
           <div class="zone">
-            <div class="zone-title"><span>📦 Storage</span><span>End: ${stEnd}</span></div>
+            <div class="zone-title"><span>📦 Storage</span><span>Total: ${stEnd}</span></div>
             ${stepperRow(item.id, 'storageOpen', 'Open', item.storageOpen)}
             ${stepperRow(item.id, 'deliveryIn', '+ Delivery / In', item.deliveryIn)}
             ${stepperRow(item.id, 'restockToBar', '→ To Bar', item.restockToBar)}
-            <div class="calc-line"><span>Storage Qty</span><strong>${stEnd}</strong></div>
+            ${batchCount ? `<div class="calc-line" style="border-top:none;margin-top:0;padding-top:0;"><span>+ Added Batches</span><strong>+${batchSum}</strong></div>` : ''}
+            <div class="calc-line"><span>Total Storage</span><strong>${stEnd}</strong></div>
           </div>
 
           <div class="zone">
-            <div class="zone-title"><span>☕ Bar</span><span>Qty: ${barEnd}</span></div>
-            ${stepperRow(item.id, 'barOpen', 'Base Open', item.barOpen)}
+            <div class="zone-title"><span>☕ Bar</span><span>End: ${barEnd}</span></div>
+            ${stepperRow(item.id, 'barOpen', 'Bar Qty', item.barOpen)}
             <div class="calc-line" style="border-top:none;margin-top:0;padding-top:0;margin-bottom:5px;">
-              <span>Total Bar Avail</span><strong>${effBarOpen}</strong>
+              <span>Total Bar (+To Bar)</span><strong>${effBarOpen}</strong>
             </div>
-            ${stepperRow(item.id, 'barEnding', 'Bar Qty / End', item.barEnding)}
+            ${stepperRow(item.id, 'barEnding', 'End Bar', item.barEnding)}
             <div class="calc-line"><span>Bar Used</span><strong>${barUsed}</strong></div>
-            <div class="calc-line"><span>Total Stock</span><strong>${stEnd + barEnd}</strong></div>
+            <div class="calc-line"><span>All Stock</span><strong>${stEnd + barEnd}</strong></div>
           </div>
         </div>
 
         <div class="batch-panel ${isBatchOpen ? 'open' : ''}">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <strong style="font-size:11px;color:var(--espresso);">Batches / Lots (Adds to Storage)</strong>
-            <button class="btn btn-crema btn-sm" onclick="addBatch('${item.id}')">+ Add Batch</button>
+            <strong style="font-size:11px;color:var(--espresso);">Same Item — Different Batch Numbers (Auto-Totaled in Storage)</strong>
+            <button class="btn btn-espresso btn-sm" onclick="addBatch('${item.id}')">+ Add Batch</button>
           </div>
+          ${(item.batches || []).length ? `
+            <div class="batch-hdr-row">
+              <span>Batch #</span>
+              <span>Qty</span>
+              <span>Prod Date</span>
+              <span>Exp Date</span>
+              <span></span>
+            </div>
+          ` : ''}
           ${(item.batches || []).map((b, idx) => `
             <div class="batch-item">
               <input type="text" placeholder="Batch #" value="${b.code || ''}" onchange="updateBatch('${item.id}',${idx},'code',this.value)" />
-              <input type="number" placeholder="Qty" value="${b.qty || 0}" onchange="updateBatch('${item.id}',${idx},'qty',Number(this.value))" />
+              <input type="number" placeholder="Qty" min="0" value="${b.qty || 0}" onchange="updateBatch('${item.id}',${idx},'qty',Number(this.value))" />
               <input type="date" title="Prod Date" value="${b.prod || ''}" onchange="updateBatch('${item.id}',${idx},'prod',this.value)" />
               <input type="date" title="Exp Date" value="${b.exp || ''}" onchange="updateBatch('${item.id}',${idx},'exp',this.value)" />
               <button class="btn btn-danger btn-sm" onclick="removeBatch('${item.id}',${idx})">✕</button>
             </div>
-          `).join('') || '<div style="font-size:11px;color:var(--muted);">No extra batches logged yet.</div>'}
+          `).join('') || '<div style="font-size:11px;color:var(--muted);">Click "+ Add Item / Batch" to log another batch number of this product into Storage.</div>'}
+          ${(item.batches || []).length ? `
+            <div class="batch-total-bar">
+              <span>Total from ${batchCount} Batch(es) Added to Storage:</span>
+              <span>+${batchSum} (Total Storage: ${stEnd})</span>
+            </div>
+          ` : ''}
         </div>
       </div>`;
     });
@@ -696,7 +740,7 @@ function stepperRow(id, field, label, val) {
     </div>`;
 }
 
-// Instant automatic synchronization when changing Storage Open, Delivery/In, To Bar, or Base Bar Open
+// Instant automatic synchronization when changing Bar Qty, To Bar, Delivery/In, or Storage Open
 function applyFieldChange(item, field, newVal) {
   const cleanVal = Math.max(0, Number(newVal) || 0);
   const oldVal = Number(item[field]) || 0;
@@ -704,10 +748,10 @@ function applyFieldChange(item, field, newVal) {
   item[field] = cleanVal;
 
   if (field === 'restockToBar') {
-    // Automatically reflect transferred stock inside Bar Qty / End
+    // Automatically updates End Bar when transferring from Storage To Bar
     item.barEnding = Math.max(0, (Number(item.barEnding) || 0) + diff);
   } else if (field === 'barOpen') {
-    // Keep Bar Qty / End aligned when setting opening bar stock
+    // Automatically aligns End Bar when setting Bar Qty
     item.barEnding = Math.max(0, (Number(item.barEnding) || 0) + diff);
   }
 }
@@ -730,12 +774,17 @@ function setVal(id, field, raw) {
 }
 
 function setCat(c) { activeCat = c; render(); }
-function toggleBatch(id) { openBatches[id] = !openBatches[id]; render(); }
+function toggleBatch(id) {
+  const item = appState.items.find(i => i.id === id);
+  const currentlyOpen = !!openBatches[id] || (item && item.batches && item.batches.length > 0);
+  openBatches[id] = !currentlyOpen;
+  render();
+}
 
 function addBatch(id) {
   const item = appState.items.find(i => i.id === id);
   if (!item) return;
-  item.batches.push({ code: `LOT-${item.batches.length + 1}`, qty: 0, prod: appState.date, exp: '' });
+  item.batches.push({ code: `BATCH-${item.batches.length + 1}`, qty: 0, prod: appState.date, exp: '' });
   openBatches[id] = true;
   persist();
   render();
@@ -758,7 +807,7 @@ function removeBatch(id, idx) {
 }
 
 function shiftRollover() {
-  if (!confirm(`Complete ${appState.shift} rollover and carry ending counts to next shift?`)) return;
+  if (!confirm(`Complete ${appState.shift} rollover and carry End Bar & Total Storage to next shift?`)) return;
   const snapshot = appState.items
     .filter(i => !appState.deletedProductIds.includes(i.id))
     .map(i => ({
@@ -905,7 +954,7 @@ function addNewProduct() {
   newItem.barEnding = initBar;
 
   if (expDate) {
-    newItem.batches.push({ code: 'LOT-1', qty: 0, prod: prodDate || appState.date, exp: expDate });
+    newItem.batches.push({ code: 'BATCH-1', qty: 0, prod: prodDate || appState.date, exp: expDate });
   }
 
   appState.items.push(newItem);
@@ -965,14 +1014,15 @@ async function pullFromCloud() {
 }
 
 function exportCSV() {
-  const rows = [['Date','Shift','Code','Product','Category','Storage Open','Delivery In','To Bar','Storage Qty','Bar Base Open','Total Bar Avail','Bar End','Bar Used','Total Stock']];
+  const rows = [['Date','Shift','Code','Product','Category','Storage Open','Delivery In','Batches Qty','To Bar','Total Storage','Bar Qty','Total Bar (+To Bar)','End Bar','Bar Used','All Stock']];
   appState.items.forEach(i => {
     if (appState.deletedProductIds.includes(i.id)) return;
     const stEnd = getStorageEnding(i);
+    const batchSum = getBatchQtySum(i);
     const effBarOpen = getEffectiveBarOpen(i);
     const barEnd = Number(i.barEnding) || 0;
     const barUsed = Math.max(0, effBarOpen - barEnd);
-    rows.push([appState.date, appState.shift, i.id, `"${i.name}"`, `"${i.cat}"`, i.storageOpen, i.deliveryIn, i.restockToBar, stEnd, i.barOpen, effBarOpen, barEnd, barUsed, stEnd + barEnd]);
+    rows.push([appState.date, appState.shift, i.id, `"${i.name}"`, `"${i.cat}"`, i.storageOpen, i.deliveryIn, batchSum, i.restockToBar, stEnd, i.barOpen, effBarOpen, barEnd, barUsed, stEnd + barEnd]);
   });
   const blob = new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' });
   const a = document.createElement('a');
