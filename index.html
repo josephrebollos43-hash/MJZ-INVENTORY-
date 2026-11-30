@@ -1133,10 +1133,21 @@ function shiftRollover() {
 
   appState.items.forEach(i => {
     const stEnd = getStorageEnding(i);
-    // Carry remaining storage forward in Delivery In since Open field was removed
+    // Keep batches that still have remaining qty > 0 so Batch #, Prod Date, and Exp Date carry over across shifts
+    i.batches = (i.batches || [])
+      .filter(b => (Number(b.qty) || 0) > 0)
+      .map(b => ({
+        code: b.code || '',
+        qty: Math.max(0, Number(b.qty) || 0),
+        prod: b.prod || '',
+        exp: b.exp || '',
+        addedToDelivery: true,
+        fifoDeducted: 0
+      }));
+    // Carry remaining storage forward in Delivery In without double-counting remaining batch qty
     i.deliveryIn = stEnd;
     i.restockToBar = 0;
-    i.batches = [];
+    i.directDeducted = 0;
     i.barStart = Number(i.barOpen) || 0;
   });
 
