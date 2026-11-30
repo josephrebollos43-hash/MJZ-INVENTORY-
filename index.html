@@ -783,7 +783,7 @@ function render() {
       const batchSum = getBatchQtySum(item);
       const barQty = Number(item.barOpen) || 0;
       const endBar = Number(item.barEnding) || 0;
-      const barUsed = Math.max(0, barQty - endBar);
+      const barUsed = endBar; // Entering End Bar deducts from Bar Qty; Bar Used reflects End Bar count
       const expInfo = getExpiryStatus(item);
       const isBatchOpen = !!openBatches[item.id] || (item.batches && item.batches.length > 0);
       const batchCount = (item.batches || []).length;
@@ -821,7 +821,7 @@ function render() {
             ${stepperRow(item.id, 'barOpen', 'Bar Qty', item.barOpen)}
             ${stepperRow(item.id, 'barEnding', 'End Bar', item.barEnding)}
             <div class="calc-line"><span>Bar Used</span><strong>${barUsed}</strong></div>
-            <div class="calc-line"><span>All Stock (Stg+End)</span><strong>${stEnd + endBar}</strong></div>
+            <div class="calc-line"><span>All Stock (Stg+Bar)</span><strong>${stEnd + barQty}</strong></div>
           </div>
         </div>
 
@@ -873,6 +873,7 @@ function stepperRow(id, field, label, val) {
     </div>`;
 }
 
+// Automatically adjusts Bar Qty when changing "To Bar" (+diff) or "End Bar" (-diff)
 function applyFieldChange(item, field, newVal) {
   const cleanVal = Math.max(0, Number(newVal) || 0);
   const oldVal = Number(item[field]) || 0;
@@ -881,6 +882,8 @@ function applyFieldChange(item, field, newVal) {
 
   if (field === 'restockToBar') {
     item.barOpen = Math.max(0, (Number(item.barOpen) || 0) + diff);
+  } else if (field === 'barEnding') {
+    item.barOpen = Math.max(0, (Number(item.barOpen) || 0) - diff);
   }
 }
 
@@ -935,7 +938,7 @@ function removeBatch(id, idx) {
 }
 
 function shiftRollover() {
-  if (!confirm(`Complete ${appState.shift} rollover and carry End Bar & Total Storage to next shift?`)) return;
+  if (!confirm(`Complete ${appState.shift} rollover and carry remaining Bar Qty & Total Storage to next shift?`)) return;
   const snapshot = appState.items
     .filter(i => !appState.deletedProductIds.includes(i.id))
     .map(i => ({
@@ -947,7 +950,7 @@ function shiftRollover() {
       storageEnd: getStorageEnding(i),
       barQty: Number(i.barOpen) || 0,
       barEnd: Number(i.barEnding) || 0,
-      barUsed: Math.max(0, (Number(i.barOpen) || 0) - (Number(i.barEnding) || 0))
+      barUsed: Number(i.barEnding) || 0
     }));
   appState.logs.push(...snapshot);
 
@@ -957,7 +960,8 @@ function shiftRollover() {
     i.deliveryIn = 0;
     i.restockToBar = 0;
     i.batches = [];
-    i.barOpen = Number(i.barEnding) || 0;
+    // Bar Qty already has End Bar deducted, so carry remaining Bar Qty forward and reset End Bar to 0
+    i.barOpen = Number(i.barOpen) || 0;
     i.barEnding = 0;
   });
 
@@ -1031,7 +1035,7 @@ function openReportModal() {
     const bSum = getBatchQtySum(i);
     const barQty = Number(i.barOpen) || 0;
     const endBar = Number(i.barEnding) || 0;
-    const used = Math.max(0, barQty - endBar);
+    const used = endBar;
     return `<tr>
       <td><strong>${i.name}</strong></td>
       <td>${i.storageOpen}</td>
@@ -1049,7 +1053,7 @@ function openReportModal() {
   document.getElementById('logCount').textContent = logs.length;
   const recentLogs = logs.slice(-20).reverse();
   document.getElementById('rolloverHistoryBox').innerHTML = recentLogs.length
-    ? recentLogs.map(l => `<div>• [${l.date} ${l.shift}] <strong>${l.name}</strong> — Storage: ${l.storageEnd}, End Bar: ${l.barEnd}, Used: ${l.barUsed}</div>`).join('')
+    ? recentLogs.map(l => `<div>• [${l.date} ${l.shift}] <strong>${l.name}</strong> — Storage: ${l.storageEnd}, Bar Qty: ${l.barQty}, End Bar: ${l.barEnd}</div>`).join('')
     : 'No rollover history archived yet.';
 
   document.getElementById('reportModal').classList.add('open');
@@ -1072,8 +1076,7 @@ function copyReportText() {
     const stEnd = getStorageEnding(i);
     const barQty = Number(i.barOpen) || 0;
     const endBar = Number(i.barEnding) || 0;
-    const used = Math.max(0, barQty - endBar);
-    lines.push(`${i.name}: Storage=${stEnd} | Bar Qty=${barQty} | End Bar=${endBar} | Used=${used}`);
+    lines.push(`${i.name}: Storage=${stEnd} | Bar Qty=${barQty} | End Bar=${endBar}`);
   });
   navigator.clipboard?.writeText(lines.join('\n'));
   showToast('Report copied to clipboard!');
@@ -1209,8 +1212,8 @@ function exportCSV() {
     const batchSum = getBatchQtySum(i);
     const barQty = Number(i.barOpen) || 0;
     const barEnd = Number(i.barEnding) || 0;
-    const barUsed = Math.max(0, barQty - barEnd);
-    rows.push([appState.date, appState.shift, i.id, `"${i.name}"`, `"${i.cat}"`, i.storageOpen, i.deliveryIn, batchSum, i.restockToBar, stEnd, barQty, barEnd, barUsed, stEnd + barEnd]);
+    const barUsed = barEnd;
+    rows.push([appState.date, appState.shift, i.id, `"${i.name}"`, `"${i.cat}"`, i.storageOpen, i.deliveryIn, batchSum, i.restockToBar, stEnd, barQty, barEnd, barUsed, stEnd + barQty]);
   });
   const blob = new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' });
   const a = document.createElement('a');
