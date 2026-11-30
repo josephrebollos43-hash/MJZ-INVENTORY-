@@ -32,7 +32,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding-bottom: 92px;
+      padding-bottom: 96px;
     }
     header {
       position: sticky;
@@ -301,7 +301,7 @@
       right: 0;
       background: #fff;
       border-top: 1px solid var(--border);
-      padding: 8px 12px;
+      padding: 8px 10px;
       display: flex;
       gap: 6px;
       justify-content: space-around;
@@ -317,15 +317,15 @@
       align-items: center;
       justify-content: center;
       z-index: 60;
-      padding: 16px;
+      padding: 14px;
     }
     .modal-backdrop.open { display: flex; }
     .modal {
       background: #fff;
       border-radius: 14px;
-      max-width: 460px;
+      max-width: 680px;
       width: 100%;
-      max-height: 85vh;
+      max-height: 88vh;
       overflow-y: auto;
       padding: 16px;
     }
@@ -333,6 +333,30 @@
     .modal label { display: block; font-size: 12px; font-weight: 600; margin-top: 8px; }
     .modal input, .modal select { width: 100%; margin-top: 4px; }
     .modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+    .rep-table-wrap {
+      overflow-x: auto;
+      margin-top: 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    table.rep-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+    }
+    table.rep-table th {
+      background: var(--espresso);
+      color: #fff;
+      padding: 6px 5px;
+      text-align: left;
+      white-space: nowrap;
+    }
+    table.rep-table td {
+      padding: 5px;
+      border-bottom: 1px solid #eee;
+      white-space: nowrap;
+    }
 
     .toast {
       position: fixed;
@@ -352,14 +376,30 @@
     }
     .toast.show { display: flex; }
 
+    /* Print / Save PDF Styling */
+    #printReportHeader { display: none; }
     @media print {
-      header .controls-row, .search-bar, .cat-tabs, .bottom-bar, .btn { display: none !important; }
-      body { background: #fff; padding: 0; }
-      .card { break-inside: avoid; border: 1px solid #ccc; }
+      header, .search-bar, .cat-tabs, .bottom-bar, .btn, .toast { display: none !important; }
+      body { background: #fff; padding: 0; font-size: 11px; }
+      #printReportHeader {
+        display: block;
+        border-bottom: 2px solid var(--espresso);
+        padding-bottom: 8px;
+        margin-bottom: 10px;
+      }
+      .kpi-bar { padding: 4px 0 10px; }
+      .card { break-inside: avoid; border: 1px solid #bbb; box-shadow: none; margin-bottom: 6px; padding: 8px; }
+      .stepper button { display: none !important; }
+      .stepper input { border: none; background: transparent; width: auto; text-align: right; }
     }
   </style>
 </head>
 <body>
+
+<div id="printReportHeader">
+  <h2 style="margin:0;color:#3b2618;">☕ Specialty Café — Shift Inventory Report</h2>
+  <div id="printMetaLine" style="font-size:12px;color:#555;margin-top:4px;"></div>
+</div>
 
 <header>
   <div class="top-row">
@@ -377,14 +417,14 @@
       <option value="Shift 2">Shift 2 (PM)</option>
     </select>
     <button class="btn btn-crema" onclick="openAddProduct()">+ Add Product</button>
-    <button class="btn btn-ghost" onclick="shiftRollover()">🔄 Shift Rollover</button>
+    <button class="btn btn-ghost" onclick="shiftRollover()">🔄 Rollover</button>
   </div>
 </header>
 
 <div class="kpi-bar">
   <div class="kpi"><div class="kpi-val" id="kpiStorage">0</div><div class="kpi-lbl">Total Storage</div></div>
-  <div class="kpi"><div class="kpi-val" id="kpiBar">0</div><div class="kpi-lbl">End Bar</div></div>
-  <div class="kpi"><div class="kpi-val" id="kpiTotal">0</div><div class="kpi-lbl">All Stock</div></div>
+  <div class="kpi"><div class="kpi-val" id="kpiBar">0</div><div class="kpi-lbl">Bar Qty</div></div>
+  <div class="kpi"><div class="kpi-val" id="kpiEndBar">0</div><div class="kpi-lbl">End Bar</div></div>
   <div class="kpi"><div class="kpi-val" id="kpiAlerts">0</div><div class="kpi-lbl">Exp Alerts</div></div>
 </div>
 
@@ -397,14 +437,54 @@
 <div class="container" id="productList"></div>
 
 <div class="bottom-bar">
+  <button class="btn btn-outline" onclick="openReportModal()">📋 Reporting</button>
+  <button class="btn btn-outline" onclick="saveAsPDF()">🖨️ Save PDF</button>
   <button class="btn btn-outline" onclick="exportCSV()">📊 CSV</button>
-  <button class="btn btn-outline" onclick="window.print()">🖨️ Save PDF</button>
-  <button class="btn btn-espresso" onclick="syncToCloud(true)">☁️ Sync Now</button>
+  <button class="btn btn-espresso" onclick="syncToCloud(true)">☁️ Sync</button>
+</div>
+
+<!-- Reporting Modal -->
+<div class="modal-backdrop" id="reportModal">
+  <div class="modal">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 style="margin:0;">📋 Shift Inventory Reporting</h3>
+      <button class="btn btn-outline btn-sm" onclick="closeModal('reportModal')">Close</button>
+    </div>
+    <p id="reportSummaryMeta" style="font-size:12px;color:var(--muted);margin:6px 0 10px;"></p>
+
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+      <button class="btn btn-espresso" onclick="saveAsPDF()">🖨️ Print / Save PDF</button>
+      <button class="btn btn-crema" onclick="exportCSV()">📊 Download CSV</button>
+      <button class="btn btn-outline" onclick="copyReportText()">📋 Copy Text Report</button>
+    </div>
+
+    <div class="rep-table-wrap">
+      <table class="rep-table">
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th>Open</th>
+            <th>Deliv</th>
+            <th>Batch</th>
+            <th>To Bar</th>
+            <th>Storage</th>
+            <th>Bar Qty</th>
+            <th>End Bar</th>
+            <th>Used</th>
+          </tr>
+        </thead>
+        <tbody id="reportTableBody"></tbody>
+      </table>
+    </div>
+
+    <h4 style="margin:14px 0 6px;color:var(--espresso);font-size:13px;">📜 Previous Shift Rollover Logs (<span id="logCount">0</span>)</h4>
+    <div id="rolloverHistoryBox" style="font-size:11px;color:var(--muted);max-height:140px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:8px;"></div>
+  </div>
 </div>
 
 <!-- Settings Modal -->
 <div class="modal-backdrop" id="settingsModal">
-  <div class="modal">
+  <div class="modal" style="max-width:460px;">
     <h3>⚙️ Settings & Cloud Sync</h3>
     <label>Branch Name</label>
     <input type="text" id="branchInput" placeholder="e.g. RUH-MJZ" />
@@ -429,7 +509,7 @@
 
 <!-- Add Product Modal -->
 <div class="modal-backdrop" id="addModal">
-  <div class="modal">
+  <div class="modal" style="max-width:460px;">
     <h3>➕ Add New Product</h3>
     <label>Product Name</label>
     <input type="text" id="newProdName" placeholder="e.g. Matcha Ceremonial / Spanish Syrup" />
@@ -519,7 +599,7 @@ const BASE_CATALOG = [
   { id: 'BV-06', name: 'Sparkling Water', cat: 'Bottled Beverages' }
 ];
 
-const STORAGE_KEY = 'cafe_inv_v5_batch_state';
+const STORAGE_KEY = 'cafe_inv_v6_barqty_state';
 let activeCat = 'All';
 let openBatches = {};
 let lastDeletedBackup = null;
@@ -533,9 +613,9 @@ function defaultItemState(item) {
     storageOpen: 0,
     deliveryIn: 0,
     restockToBar: 0,
-    barOpen: 0,      // Bar Qty (Opening)
-    barEnding: 0,    // End Bar (Remaining count on bar)
-    batches: []      // Multi-batch entries (same item, different batch numbers)
+    barOpen: 0,      // Bar Qty (automatically receives +To Bar)
+    barEnding: 0,    // End Bar (entered manually for remaining count on bar)
+    batches: []      // Same item, different batch numbers -> totaled in Storage
   };
 }
 
@@ -555,7 +635,6 @@ function loadState() {
     logs: Array.isArray(saved?.logs) ? saved.logs : []
   };
 
-  // Self-healing watchdog: keeps all 35 base items unless explicitly deleted
   const existingMap = new Map(state.items.map(i => [i.id, i]));
   BASE_CATALOG.forEach(base => {
     if (!state.deletedProductIds.includes(base.id) && !existingMap.has(base.id)) {
@@ -588,11 +667,6 @@ function getStorageEnding(item) {
   return Math.max(0, baseStorage + batchSum);
 }
 
-// Total Bar Available = Bar Qty + To Bar transfer
-function getEffectiveBarOpen(item) {
-  return (Number(item.barOpen) || 0) + (Number(item.restockToBar) || 0);
-}
-
 function getExpiryStatus(item) {
   const dates = (item.batches || []).map(b => b.exp).filter(Boolean).sort();
   if (!dates.length) return { label: 'No Exp Set', cls: 'b-ok', alert: false };
@@ -607,6 +681,8 @@ function render() {
   document.getElementById('shiftDate').value = appState.date;
   document.getElementById('shiftSelect').value = appState.shift;
   document.getElementById('cloudBadge').textContent = appState.syncUrl ? 'Cloud Ready' : 'Local Mode';
+  document.getElementById('printMetaLine').textContent =
+    `Branch: ${appState.branch} | Date: ${appState.date} | Shift: ${appState.shift}`;
 
   const categories = ['All', 'Coffee Beans', 'Milks', 'Pastries & Chocolates', 'Bottled Beverages'];
   document.getElementById('catTabs').innerHTML = categories.map(c =>
@@ -621,16 +697,17 @@ function render() {
     return true;
   });
 
-  let totStorage = 0, totBar = 0, totAlerts = 0;
+  let totStorage = 0, totBarQty = 0, totEndBar = 0, totAlerts = 0;
   appState.items.forEach(it => {
     if (appState.deletedProductIds.includes(it.id)) return;
     totStorage += getStorageEnding(it);
-    totBar += Number(it.barEnding) || 0;
+    totBarQty += Number(it.barOpen) || 0;
+    totEndBar += Number(it.barEnding) || 0;
     if (getExpiryStatus(it).alert) totAlerts++;
   });
   document.getElementById('kpiStorage').textContent = totStorage;
-  document.getElementById('kpiBar').textContent = totBar;
-  document.getElementById('kpiTotal').textContent = totStorage + totBar;
+  document.getElementById('kpiBar').textContent = totBarQty;
+  document.getElementById('kpiEndBar').textContent = totEndBar;
   document.getElementById('kpiAlerts').textContent = totAlerts;
 
   const grouped = {};
@@ -645,9 +722,9 @@ function render() {
     items.forEach(item => {
       const stEnd = getStorageEnding(item);
       const batchSum = getBatchQtySum(item);
-      const effBarOpen = getEffectiveBarOpen(item);
-      const barEnd = Number(item.barEnding) || 0;
-      const barUsed = Math.max(0, effBarOpen - barEnd);
+      const barQty = Number(item.barOpen) || 0;
+      const endBar = Number(item.barEnding) || 0;
+      const barUsed = Math.max(0, barQty - endBar);
       const expInfo = getExpiryStatus(item);
       const isBatchOpen = !!openBatches[item.id] || (item.batches && item.batches.length > 0);
       const batchCount = (item.batches || []).length;
@@ -681,14 +758,11 @@ function render() {
           </div>
 
           <div class="zone">
-            <div class="zone-title"><span>☕ Bar</span><span>End: ${barEnd}</span></div>
+            <div class="zone-title"><span>☕ Bar</span><span>Qty: ${barQty}</span></div>
             ${stepperRow(item.id, 'barOpen', 'Bar Qty', item.barOpen)}
-            <div class="calc-line" style="border-top:none;margin-top:0;padding-top:0;margin-bottom:5px;">
-              <span>Total Bar (+To Bar)</span><strong>${effBarOpen}</strong>
-            </div>
             ${stepperRow(item.id, 'barEnding', 'End Bar', item.barEnding)}
             <div class="calc-line"><span>Bar Used</span><strong>${barUsed}</strong></div>
-            <div class="calc-line"><span>All Stock</span><strong>${stEnd + barEnd}</strong></div>
+            <div class="calc-line"><span>All Stock (Stg+End)</span><strong>${stEnd + endBar}</strong></div>
           </div>
         </div>
 
@@ -740,7 +814,8 @@ function stepperRow(id, field, label, val) {
     </div>`;
 }
 
-// Instant automatic synchronization when changing Bar Qty, To Bar, Delivery/In, or Storage Open
+// FIXED: Adding to "To Bar" automatically adds to "Bar Qty" (barOpen), NOT End Bar!
+// End Bar (barEnding) stays untouched for manual remaining count at end of shift.
 function applyFieldChange(item, field, newVal) {
   const cleanVal = Math.max(0, Number(newVal) || 0);
   const oldVal = Number(item[field]) || 0;
@@ -748,11 +823,7 @@ function applyFieldChange(item, field, newVal) {
   item[field] = cleanVal;
 
   if (field === 'restockToBar') {
-    // Automatically updates End Bar when transferring from Storage To Bar
-    item.barEnding = Math.max(0, (Number(item.barEnding) || 0) + diff);
-  } else if (field === 'barOpen') {
-    // Automatically aligns End Bar when setting Bar Qty
-    item.barEnding = Math.max(0, (Number(item.barEnding) || 0) + diff);
+    item.barOpen = Math.max(0, (Number(item.barOpen) || 0) + diff);
   }
 }
 
@@ -817,8 +888,9 @@ function shiftRollover() {
       id: i.id,
       name: i.name,
       storageEnd: getStorageEnding(i),
+      barQty: Number(i.barOpen) || 0,
       barEnd: Number(i.barEnding) || 0,
-      barUsed: Math.max(0, getEffectiveBarOpen(i) - (Number(i.barEnding) || 0))
+      barUsed: Math.max(0, (Number(i.barOpen) || 0) - (Number(i.barEnding) || 0))
     }));
   appState.logs.push(...snapshot);
 
@@ -829,6 +901,7 @@ function shiftRollover() {
     i.restockToBar = 0;
     i.batches = [];
     i.barOpen = Number(i.barEnding) || 0;
+    i.barEnding = 0;
   });
 
   if (appState.shift === 'Shift 1') {
@@ -891,6 +964,66 @@ function restoreAllBase() {
   showToast('All 35 base products restored!');
 }
 
+/* Reporting & Save PDF */
+function openReportModal() {
+  const activeItems = appState.items.filter(i => !appState.deletedProductIds.includes(i.id));
+  document.getElementById('reportSummaryMeta').textContent =
+    `Branch: ${appState.branch} • Date: ${appState.date} • ${appState.shift} • Active Products: ${activeItems.length}`;
+
+  document.getElementById('reportTableBody').innerHTML = activeItems.map(i => {
+    const stEnd = getStorageEnding(i);
+    const bSum = getBatchQtySum(i);
+    const barQty = Number(i.barOpen) || 0;
+    const endBar = Number(i.barEnding) || 0;
+    const used = Math.max(0, barQty - endBar);
+    return `<tr>
+      <td><strong>${i.name}</strong></td>
+      <td>${i.storageOpen}</td>
+      <td>${i.deliveryIn}</td>
+      <td>${bSum}</td>
+      <td>${i.restockToBar}</td>
+      <td><strong>${stEnd}</strong></td>
+      <td><strong>${barQty}</strong></td>
+      <td>${endBar}</td>
+      <td>${used}</td>
+    </tr>`;
+  }).join('');
+
+  const logs = appState.logs || [];
+  document.getElementById('logCount').textContent = logs.length;
+  const recentLogs = logs.slice(-20).reverse();
+  document.getElementById('rolloverHistoryBox').innerHTML = recentLogs.length
+    ? recentLogs.map(l => `<div>• [${l.date} ${l.shift}] <strong>${l.name}</strong> — Storage: ${l.storageEnd}, End Bar: ${l.barEnd}, Used: ${l.barUsed}</div>`).join('')
+    : 'No rollover history archived yet.';
+
+  document.getElementById('reportModal').classList.add('open');
+}
+
+function saveAsPDF() {
+  closeModal('reportModal');
+  setTimeout(() => {
+    window.print();
+  }, 150);
+}
+
+function copyReportText() {
+  const activeItems = appState.items.filter(i => !appState.deletedProductIds.includes(i.id));
+  const lines = [
+    `☕ ${appState.branch} — INVENTORY REPORT (${appState.date} | ${appState.shift})`,
+    '----------------------------------------'
+  ];
+  activeItems.forEach(i => {
+    const stEnd = getStorageEnding(i);
+    const barQty = Number(i.barOpen) || 0;
+    const endBar = Number(i.barEnding) || 0;
+    const used = Math.max(0, barQty - endBar);
+    lines.push(`${i.name}: Storage=${stEnd} | Bar Qty=${barQty} | End Bar=${endBar} | Used=${used}`);
+  });
+  navigator.clipboard?.writeText(lines.join('
+'));
+  showToast('Report copied to clipboard!');
+}
+
 function openSettings() {
   document.getElementById('branchInput').value = appState.branch || '';
   document.getElementById('syncUrlInput').value = appState.syncUrl || '';
@@ -951,7 +1084,7 @@ function addNewProduct() {
   const newItem = defaultItemState({ id, name, cat });
   newItem.storageOpen = initStorage;
   newItem.barOpen = initBar;
-  newItem.barEnding = initBar;
+  newItem.barEnding = 0;
 
   if (expDate) {
     newItem.batches.push({ code: 'BATCH-1', qty: 0, prod: prodDate || appState.date, exp: expDate });
@@ -1014,15 +1147,15 @@ async function pullFromCloud() {
 }
 
 function exportCSV() {
-  const rows = [['Date','Shift','Code','Product','Category','Storage Open','Delivery In','Batches Qty','To Bar','Total Storage','Bar Qty','Total Bar (+To Bar)','End Bar','Bar Used','All Stock']];
+  const rows = [['Date','Shift','Code','Product','Category','Storage Open','Delivery In','Batches Qty','To Bar','Total Storage','Bar Qty','End Bar','Bar Used','All Stock']];
   appState.items.forEach(i => {
     if (appState.deletedProductIds.includes(i.id)) return;
     const stEnd = getStorageEnding(i);
     const batchSum = getBatchQtySum(i);
-    const effBarOpen = getEffectiveBarOpen(i);
+    const barQty = Number(i.barOpen) || 0;
     const barEnd = Number(i.barEnding) || 0;
-    const barUsed = Math.max(0, effBarOpen - barEnd);
-    rows.push([appState.date, appState.shift, i.id, `"${i.name}"`, `"${i.cat}"`, i.storageOpen, i.deliveryIn, batchSum, i.restockToBar, stEnd, i.barOpen, effBarOpen, barEnd, barUsed, stEnd + barEnd]);
+    const barUsed = Math.max(0, barQty - barEnd);
+    rows.push([appState.date, appState.shift, i.id, `"${i.name}"`, `"${i.cat}"`, i.storageOpen, i.deliveryIn, batchSum, i.restockToBar, stEnd, barQty, barEnd, barUsed, stEnd + barEnd]);
   });
   const blob = new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' });
   const a = document.createElement('a');
