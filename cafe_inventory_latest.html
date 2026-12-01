@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#3b2618" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Café Inventory" />
+  <title>Specialty Café — Daily Inventory & Shift Tracker</title>
+  <style>
+    :root {
+      --espresso: #3b2618;
+      --espresso-dark: #26170e;
+      --crema: #c87d44;
+      --crema-light: #e6b88a;
+      --bg: #f6f3ee;
+      --card: #ffffff;
+      --border: #e2d8cc;
+      --text: #2b1d14;
+      --muted: #7a6658;
+      --ok-bg: #e8f5e9;
+      --ok-text: #1b5e20;
+      --warn-bg: #fff3e0;
+      --warn-text: #e65100;
+      --exp-bg: #ffebee;
+      --exp-text: #b71c1c;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 96px;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: linear-gradient(135deg, var(--espresso-dark), var(--espresso));
+      color: #fff;
+      padding: 12px 14px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+    }
+    .top-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .brand {
+      font-weight: 700;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .status-pill {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.14);
+      color: var(--crema-light);
+      white-space: nowrap;
+    }
+    .controls-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    select, input[type="date"], input[type="text"], input[type="number"] {
+      font-family: inherit;
+      font-size: 13px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+      background: #fff;
+      color: var(--text);
+    }
+    .hdr-select {
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.25);
+    }
+    .hdr-select option { color: var(--text); background: #fff; }
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .btn-crema { background: var(--crema); color: #fff; }
+    .btn-espresso { background: var(--espresso); color: #fff; }
+    .btn-ok { background: #2e7d32; color: #fff; }
+    .btn-outline { background: #fff; color: var(--espresso); border: 1px solid var(--border); }
+    .btn-ghost { background: rgba(255,255,255,0.14); color: #fff; }
+    .btn-danger { background: #fee2e2; color: #991b1b; }
+    .btn-sm { padding: 4px 8px; font-size: 11px; border-radius: 6px; }
+
+    .kpi-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      padding: 10px 12px 4px;
+    }
+    .kpi {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--crema);
+      border-radius: 10px;
+      padding: 8px 6px;
+      text-align: center;
+    }
+    .kpi-val { font-size: 16px; font-weight: 800; color: var(--espresso); }
+    .kpi-lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; margin-top: 2px; }
+
+    .search-bar {
+      padding: 6px 12px;
+      display: flex;
+      gap: 6px;
+    }
+    .search-bar input { flex: 1; }
+
+    .cat-tabs {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 4px 12px 8px;
+      scrollbar-width: none;
+    }
+    .cat-tabs::-webkit-scrollbar { display: none; }
+    .cat-tab {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #ebe3d8;
+      color: var(--espresso);
+      border: none;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .cat-tab.active {
+      background: var(--espresso);
+      color: #fff;
+    }
+
+    .container { padding: 0 12px; max-width: 760px; margin: 0 auto; }
+    .cat-banner {
+      background: var(--crema);
+      color: #fff;
+      font-weight: 700;
+      font-size: 13px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      margin: 12px 0 8px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px;
+      margin-bottom: 10px;
+      box-shadow: 0 1px 3px rgba(59,38,24,0.06);
+    }
+    .card-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      border-bottom: 1px dashed var(--border);
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+    }
+    .prod-title { font-weight: 700; font-size: 14px; color: var(--espresso); }
+    .prod-meta { font-size: 11px; color: var(--muted); margin-top: 2px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .badge {
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .b-ok { background: var(--ok-bg); color: var(--ok-text); }
+    .b-warn { background: var(--warn-bg); color: var(--warn-text); }
+    .b-exp { background: var(--exp-bg); color: var(--exp-text); }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .zone {
+      background: #faf7f2;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .zone-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--espresso);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .field-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 5px;
+      font-size: 12px;
+    }
+    .stepper {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .stepper button {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #fff;
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--espresso);
+      cursor: pointer;
+    }
+    .stepper input {
+      width: 48px;
+      text-align: center;
+      padding: 4px 2px;
+      font-weight: 700;
+    }
+    .calc-line {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      padding-top: 4px;
+      border-top: 1px solid var(--border);
+      margin-top: 4px;
+      color: var(--muted);
+    }
+    .calc-line strong { color: var(--espresso); font-size: 12px; }
+
+    .batch-panel {
+      margin-top: 8px;
+      background: #f5efe6;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      display: none;
+    }
+    .batch-panel.open { display: block; }
+    .batch-hdr-row {
+      display: grid;
+      grid-template-columns: 1fr 0.65fr 0.95fr 0.95fr auto;
+      gap: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 4px;
+      padding: 0 2px;
+    }
+    .batch-item {
+      display: grid;
+      grid-template-columns: 1fr 0.65fr 0.95fr 0.95fr auto;
+      gap: 4px;
+      align-items: center;
+      margin-bottom: 5px;
+      font-size: 11px;
+    }
+    .batch-item input { padding: 4px; font-size: 11px; width: 100%; }
+    .batch-actions {
+      display: flex;
+      gap: 3px;
+      align-items: center;
+    }
+    .posted-tag {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 6px;
+      border-radius: 5px;
+      background: var(--ok-bg);
+      color: var(--ok-text);
+      white-space: nowrap;
+    }
+    .batch-total-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--border);
+      font-size: 11px;
+      color: var(--espresso);
+      font-weight: 700;
+    }
+
+    .bottom-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: #fff;
+      border-top: 1px solid var(--border);
+      padding: 8px 10px;
+      display: flex;
+      gap: 6px;
+      justify-content: space-around;
+      z-index: 40;
+      box-shadow: 0 -2px 8px rgba(0,0,0,0.06);
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 60;
+      padding: 14px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: #fff;
+      border-radius: 14px;
+      max-width: 680px;
+      width: 100%;
+      max-height: 88vh;
+      overflow-y: auto;
+      padding: 16px;
+    }
+    .modal h3 { margin: 0 0 10px; color: var(--espresso); }
+    .modal label { display: block; font-size: 12px; font-weight: 600; margin-top: 8px; }
+    .modal input, .modal select { width: 100%; margin-top: 4px; }
+    .modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+    .rep-table-wrap {
+      overflow-x: auto;
+      margin-top: 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    table.rep-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+    }
+    table.rep-table th {
+      background: var(--espresso);
+      color: #fff;
+      padding: 6px 5px;
+      text-align: left;
+      white-space: nowrap;
+    }
+    table.rep-table td {
+      padding: 5px;
+      border-bottom: 1px solid #eee;
+      white-space: nowrap;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 66px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--espresso-dark);
+      color: #fff;
+      padding: 9px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      z-index: 70;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+    }
+    .toast.show { display: flex; }
+
+    #printReportHeader { display: none; }
+    @media print {
+      header, .search-bar, .cat-tabs, .bottom-bar, .btn, .toast { display: none !important; }
+      body { background: #fff; padding: 0; font-size: 11px; }
+      #printReportHeader {
+        display: block;
+        border-bottom: 2px solid var(--espresso);
+        padding-bottom: 8px;
+        margin-bottom: 10px;
+      }
+      .kpi-bar { padding: 4px 0 10px; }
+      .card { break-inside: avoid; border: 1px solid #bbb; box-shadow: none; margin-bottom: 6px; padding: 8px; }
+      .stepper button { display: none !important; }
+      .stepper input { border: none; background: transparent; width: auto; text-align: right; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="printReportHeader">
+  <h2 style="margin:0;color:#3b2618;">☕ Specialty Café — Shift Inventory Report</h2>
+  <div id="printMetaLine" style="font-size:12px;color:#555;margin-top:4px;"></div>
+</div>
+
+<header>
+  <div class="top-row">
+    <div class="brand">☕ Specialty Café Inventory</div>
+    <div style="display:flex;gap:6px;align-items:center;">
+      <span id="saveBadge" class="status-pill">Saved ✓</span>
+      <span id="cloudBadge" class="status-pill">Local Mode</span>
+      <button class="btn btn-ghost btn-sm" onclick="openSettings()">⚙️</button>
+    </div>
+  </div>
+  <div class="controls-row">
+    <input type="date" id="shiftDate" onchange="updateMeta()" />
+    <select id="shiftSelect" class="hdr-select" onchange="updateMeta()">
+      <option value="Shift 1">Shift 1 (AM)</option>
+      <option value="Shift 2">Shift 2 (PM)</option>
+    </select>
+    <button class="btn btn-crema" onclick="openAddProduct()">+ Add Product</button>
+    <button class="btn btn-ghost" onclick="shiftRollover()">🔄 Rollover</button>
+  </div>
+</header>
+
+<div class="kpi-bar">
+  <div class="kpi"><div class="kpi-val" id="kpiStorage">0</div><div class="kpi-lbl">Total Storage</div></div>
+  <div class="kpi"><div class="kpi-val" id="kpiBar">0</div><div class="kpi-lbl">Bar Qty</div></div>
+  <div class="kpi"><div class="kpi-val" id="kpiUsed">0</div><div class="kpi-lbl">Bar Used</div></div>
+  <div class="kpi"><div class="kpi-val" id="kpiAlerts">0</div><div class="kpi-lbl">Exp Alerts</div></div>
+</div>
+
+<div class="search-bar">
+  <input type="text" id="searchInput" placeholder="Search products..." oninput="render()" />
+  <button class="btn btn-espresso" onclick="openAddProduct()">+ Add Product</button>
+</div>
+
+<div class="cat-tabs" id="catTabs"></div>
+<div class="container" id="productList"></div>
+
+<div class="bottom-bar">
+  <button class="btn btn-outline" onclick="openReportModal()">📋 Reporting</button>
+  <button class="btn btn-outline" onclick="saveAsPDF()">🖨️ Save PDF</button>
+  <button class="btn btn-outline" onclick="exportCSV()">📊 CSV</button>
+  <button class="btn btn-espresso" onclick="syncToCloud(true)">☁️ Sync</button>
+</div>
+
+<!-- Reporting Modal -->
+<div class="modal-backdrop" id="reportModal">
+  <div class="modal">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 style="margin:0;">📋 Shift Inventory Reporting</h3>
+      <button class="btn btn-outline btn-sm" onclick="closeModal('reportModal')">Close</button>
+    </div>
+    <p id="reportSummaryMeta" style="font-size:12px;color:var(--muted);margin:6px 0 10px;"></p>
+
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+      <button class="btn btn-espresso" onclick="saveAsPDF()">🖨️ Print / Save PDF</button>
+      <button class="btn btn-crema" onclick="exportCSV()">📊 Download CSV</button>
+      <button class="btn btn-outline" onclick="copyReportText()">📋 Copy Text Report</button>
+    </div>
+
+    <div class="rep-table-wrap">
+      <table class="rep-table">
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th>Delivery In</th>
+            <th>Batches</th>
+            <th>To Bar</th>
+            <th>Total Storage</th>
+            <th>Bar Qty</th>
+            <th>Used</th>
+            <th>All Stock</th>
+          </tr>
+        </thead>
+        <tbody id="reportTableBody"></tbody>
+      </table>
+    </div>
+
+    <h4 style="margin:14px 0 6px;color:var(--espresso);font-size:13px;">📜 Previous Shift Rollover Logs (<span id="logCount">0</span>)</h4>
+    <div id="rolloverHistoryBox" style="font-size:11px;color:var(--muted);max-height:140px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:8px;"></div>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div class="modal-backdrop" id="settingsModal">
+  <div class="modal" style="max-width:460px;">
+    <h3>⚙️ Settings & Cloud Sync</h3>
+    <label>Branch Name</label>
+    <input type="text" id="branchInput" placeholder="e.g. RUH-MJZ" />
+
+    <label>Google Apps Script Web App URL</label>
+    <input type="text" id="syncUrlInput" placeholder="https://script.google.com/macros/s/.../exec" />
+
+    <div style="display:flex;gap:6px;margin:12px 0 14px;flex-wrap:wrap;">
+      <button class="btn btn-espresso" onclick="saveSettings()">Save Settings</button>
+      <button class="btn btn-outline" onclick="pullFromCloud()">⬇️ Pull Cloud</button>
+      <button class="btn btn-outline" onclick="migrateLegacyData(true)">🔄 Recover Old Data</button>
+      <button class="btn btn-outline" onclick="closeModal('settingsModal')">Close</button>
+    </div>
+
+    <hr style="border:none;border-top:1px solid var(--border);margin:12px 0;" />
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <strong style="font-size:13px;">Deleted / Hidden Products</strong>
+      <button class="btn btn-crema btn-sm" onclick="restoreAllBase()">☕ Restore All 35</button>
+    </div>
+    <div id="deletedList" style="font-size:12px;color:var(--muted);"></div>
+  </div>
+</div>
+
+<!-- Add Product Modal -->
+<div class="modal-backdrop" id="addModal">
+  <div class="modal" style="max-width:460px;">
+    <h3>➕ Add New Product</h3>
+    <label>Product Name</label>
+    <input type="text" id="newProdName" placeholder="e.g. Matcha Ceremonial / Spanish Syrup" />
+
+    <label>Category</label>
+    <select id="newProdCat">
+      <option value="Coffee Beans">Coffee Beans</option>
+      <option value="Milks">Milks</option>
+      <option value="Pastries & Chocolates">Pastries & Chocolates</option>
+      <option value="Bottled Beverages">Bottled Beverages</option>
+    </select>
+
+    <div class="modal-grid">
+      <div>
+        <label>Initial Delivery In Qty</label>
+        <input type="number" id="newProdStorage" value="0" min="0" />
+      </div>
+      <div>
+        <label>Initial Bar Qty</label>
+        <input type="number" id="newProdBar" value="0" min="0" />
+      </div>
+    </div>
+
+    <div class="modal-grid">
+      <div>
+        <label>Production Date (Optional)</label>
+        <input type="date" id="newProdDate" />
+      </div>
+      <div>
+        <label>Expiration Date (Optional)</label>
+        <input type="date" id="newProdExp" />
+      </div>
+    </div>
+
+    <div style="display:flex;gap:6px;margin-top:14px;">
+      <button class="btn btn-espresso" onclick="addNewProduct()">Save Product</button>
+      <button class="btn btn-outline" onclick="closeModal('addModal')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast">
+  <span id="toastMsg"></span>
+  <button id="toastUndoBtn" class="btn btn-crema btn-sm" style="display:none;" onclick="undoDelete()">Undo</button>
+</div>
+
+<script>
+const BASE_CATALOG = [
+  // Coffee Beans (14)
+  { id: 'CB-01', name: 'Gaid Blend', cat: 'Coffee Beans' },
+  { id: 'CB-02', name: 'Pazil Blend', cat: 'Coffee Beans' },
+  { id: 'CB-03', name: 'Ethiopia Anasora', cat: 'Coffee Beans' },
+  { id: 'CB-04', name: 'Ethiopia Messele', cat: 'Coffee Beans' },
+  { id: 'CB-05', name: 'Colombia Descanso', cat: 'Coffee Beans' },
+  { id: 'CB-06', name: 'Colombia Las Palmas', cat: 'Coffee Beans' },
+  { id: 'CB-07', name: 'Colombia Lavado', cat: 'Coffee Beans' },
+  { id: 'CB-08', name: 'Costa Rica Parritilla', cat: 'Coffee Beans' },
+  { id: 'CB-09', name: 'Rwanda Gisanga', cat: 'Coffee Beans' },
+  { id: 'CB-10', name: 'Rwanda Nyora', cat: 'Coffee Beans' },
+  { id: 'CB-11', name: 'Kenya Gititu', cat: 'Coffee Beans' },
+  { id: 'CB-12', name: 'Panama Blue', cat: 'Coffee Beans' },
+  { id: 'CB-13', name: 'Saudi Kathi', cat: 'Coffee Beans' },
+  { id: 'CB-14', name: 'Yemen Seila', cat: 'Coffee Beans' },
+  // Milks (4)
+  { id: 'MK-01', name: 'Full Fat', cat: 'Milks' },
+  { id: 'MK-02', name: 'Low Fat', cat: 'Milks' },
+  { id: 'MK-03', name: 'Lactose Free', cat: 'Milks' },
+  { id: 'MK-04', name: 'Oat Milk', cat: 'Milks' },
+  // Pastries & Chocolates (11)
+  { id: 'PC-01', name: 'Pecan Tart', cat: 'Pastries & Chocolates' },
+  { id: 'PC-02', name: 'Chocolate Tart', cat: 'Pastries & Chocolates' },
+  { id: 'PC-03', name: 'Brownie', cat: 'Pastries & Chocolates' },
+  { id: 'PC-04', name: 'Three Date', cat: 'Pastries & Chocolates' },
+  { id: 'PC-05', name: 'Carrot Cake', cat: 'Pastries & Chocolates' },
+  { id: 'PC-06', name: 'Lemon Cake', cat: 'Pastries & Chocolates' },
+  { id: 'PC-07', name: 'Chocolate & Vanilla Cake', cat: 'Pastries & Chocolates' },
+  { id: 'PC-08', name: 'Milk Chocolate', cat: 'Pastries & Chocolates' },
+  { id: 'PC-09', name: 'Dark Chocolate with Coco Nibs', cat: 'Pastries & Chocolates' },
+  { id: 'PC-10', name: 'Milk Chocolate with Crunchy Crepe', cat: 'Pastries & Chocolates' },
+  { id: 'PC-11', name: 'Milk Chocolate with Almond & Salted Caramel', cat: 'Pastries & Chocolates' },
+  // Bottled Beverages (6)
+  { id: 'BV-01', name: 'Vitamin Well Hydrate', cat: 'Bottled Beverages' },
+  { id: 'BV-02', name: 'Vitamin Well Reload', cat: 'Bottled Beverages' },
+  { id: 'BV-03', name: 'Vitamin Well Upgrade', cat: 'Bottled Beverages' },
+  { id: 'BV-04', name: 'Its Water', cat: 'Bottled Beverages' },
+  { id: 'BV-05', name: 'Cold Brew', cat: 'Bottled Beverages' },
+  { id: 'BV-06', name: 'Sparkling Water', cat: 'Bottled Beverages' }
+];
+
+const STORAGE_KEY = 'cafe_inv_master_state';
+const LEGACY_KEYS = [
+  'cafe_inv_v6_barqty_state',
+  'cafe_inv_v5_batch_state',
+  'cafe_inv_v4_state',
+  'cafe_inv_v3_state',
+  'cafe_inv_v2_state',
+  'cafe_inv_state',
+  'specialty_cafe_inventory'
+];
+
+let activeCat = 'All';
+let openBatches = {};
+let lastDeletedBackup = null;
+let syncTimer = null;
+
+function defaultItemState(item) {
+  return {
+    id: item.id,
+    name: item.name,
+    cat: item.cat,
+    deliveryIn: 0,
+    restockToBar: 0,
+    barStart: 0,
+    barOpen: 0,
+    batches: []
+  };
+}
+
+function findBestSavedRecord() {
+  const candidates = [STORAGE_KEY, ...LEGACY_KEYS];
+  for (const key of candidates) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.items) && parsed.items.length > 0) {
+          return { key, data: parsed };
+        }
+      }
+    } catch (e) {}
+  }
+  return null;
+}
+
+function loadState() {
+  const found = findBestSavedRecord();
+  const saved = found ? found.data : null;
+  const today = new Date().toISOString().slice(0, 10);
+
+  const state = {
+    date: saved?.date || today,
+    shift: saved?.shift || 'Shift 1',
+    branch: saved?.branch || 'Main Branch',
+    syncUrl: saved?.syncUrl || '',
+    deletedProductIds: Array.isArray(saved?.deletedProductIds) ? saved.deletedProductIds : [],
+    items: Array.isArray(saved?.items) ? saved.items : [],
+    logs: Array.isArray(saved?.logs) ? saved.logs : []
+  };
+
+  state.items = state.items.map(it => {
+    const currentBar = Number(it.barOpen ?? it.baseOpen ?? it.barQty ?? 0) || 0;
+    const savedStart = it.barStart !== undefined ? Number(it.barStart) : (currentBar + (Number(it.barEnding ?? 0) || 0));
+    // Fold any legacy storageOpen into deliveryIn so previous storage counts are never lost
+    const legacyOpen = Number(it.storageOpen ?? it.open ?? 0) || 0;
+    const rawDeliv = Number(it.deliveryIn ?? it.delivery ?? 0) || 0;
+    const batches = Array.isArray(it.batches) ? it.batches.map(b => ({
+      code: b.code || '',
+      qty: Number(b.qty) || 0,
+      prod: b.prod || '',
+      exp: b.exp || '',
+      addedToDelivery: !!b.addedToDelivery,
+      fifoDeducted: Number(b.fifoDeducted) || 0
+    })) : [];
+
+    const toBarVal = Number(it.restockToBar ?? it.toBar ?? 0) || 0;
+    const postedFifoAlreadyDeducted = batches.reduce((s, b) => s + (b.addedToDelivery ? (Number(b.fifoDeducted) || 0) : 0), 0);
+    const directAlreadyDeducted = Number(it.directDeducted) || 0;
+    const unappliedTransfer = Math.max(0, toBarVal - postedFifoAlreadyDeducted - directAlreadyDeducted - batches.reduce((s, b) => s + (!b.addedToDelivery ? (Number(b.fifoDeducted) || 0) : 0), 0));
+    const reconciledDeliv = Math.max(0, (legacyOpen + rawDeliv) - unappliedTransfer);
+
+    return {
+      id: it.id,
+      name: it.name,
+      cat: it.cat,
+      deliveryIn: reconciledDeliv,
+      restockToBar: toBarVal,
+      directDeducted: directAlreadyDeducted + unappliedTransfer,
+      barStart: Math.max(currentBar, savedStart),
+      barOpen: currentBar,
+      batches
+    };
+  });
+
+  const existingMap = new Map(state.items.map(i => [i.id, i]));
+  BASE_CATALOG.forEach(base => {
+    if (!state.deletedProductIds.includes(base.id) && !existingMap.has(base.id)) {
+      state.items.push(defaultItemState(base));
+    }
+  });
+
+  if (state.items.filter(i => !state.deletedProductIds.includes(i.id)).length === 0) {
+    state.deletedProductIds = [];
+    BASE_CATALOG.forEach(base => {
+      if (!state.items.some(i => i.id === base.id)) {
+        state.items.push(defaultItemState(base));
+      }
+    });
+  }
+
+  return state;
+}
+
+let appState = loadState();
+localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+
+function migrateLegacyData(manual = false) {
+  const found = findBestSavedRecord();
+  if (found && found.key !== STORAGE_KEY) {
+    appState = loadState();
+    persist(false);
+    render();
+    if (manual) showToast('Recovered previous items & counts!');
+  } else if (manual) {
+    showToast('All saved items are already loaded.');
+  }
+}
+
+function persist(triggerCloud = true) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+  const badge = document.getElementById('saveBadge');
+  badge.textContent = 'Saved ✓';
+  if (triggerCloud && appState.syncUrl) {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => syncToCloud(false), 1200);
+  }
+}
+
+function getBatchQtySum(item) {
+  return (item.batches || []).reduce((s, b) => s + (Number(b.qty) || 0), 0);
+}
+
+// Batches that have NOT been posted to Delivery In yet still add to Total Storage;
+// once posted to Delivery In, their qty is already inside item.deliveryIn so we avoid double-counting.
+function getUnpostedBatchQty(item) {
+  return (item.batches || []).reduce((s, b) => s + (b.addedToDelivery ? 0 : (Number(b.qty) || 0)), 0);
+}
+
+
+function getFifoOrderedIndices(batches) {
+  return batches
+    .map((b, idx) => ({ b, idx }))
+    .sort((a, b) => {
+      const pa = a.b.prod || '9999-12-31';
+      const pb = b.b.prod || '9999-12-31';
+      if (pa < pb) return -1;
+      if (pa > pb) return 1;
+      return a.idx - b.idx;
+    })
+    .map(x => x.idx);
+}
+
+function applyFifoToBarTransfer(item, diff) {
+  if (!Array.isArray(item.batches)) item.batches = [];
+  if (diff > 0) {
+    let remaining = diff;
+    const order = getFifoOrderedIndices(item.batches);
+    for (const idx of order) {
+      if (remaining <= 0) break;
+      const batch = item.batches[idx];
+      const avail = Math.max(0, Number(batch.qty) || 0);
+      if (avail > 0) {
+        const take = Math.min(avail, remaining);
+        batch.qty = avail - take;
+        batch.fifoDeducted = (Number(batch.fifoDeducted) || 0) + take;
+        if (batch.addedToDelivery) {
+          item.deliveryIn = Math.max(0, (Number(item.deliveryIn) || 0) - take);
+        }
+        remaining -= take;
+      }
+    }
+    if (remaining > 0) {
+      item.deliveryIn = Math.max(0, (Number(item.deliveryIn) || 0) - remaining);
+      item.directDeducted = (Number(item.directDeducted) || 0) + remaining;
+    }
+  } else if (diff < 0) {
+    let restore = Math.abs(diff);
+    const directRest = Math.min(restore, Number(item.directDeducted) || 0);
+    if (directRest > 0) {
+      item.deliveryIn = (Number(item.deliveryIn) || 0) + directRest;
+      item.directDeducted = (Number(item.directDeducted) || 0) - directRest;
+      restore -= directRest;
+    }
+    const order = getFifoOrderedIndices(item.batches).reverse();
+    for (const idx of order) {
+      if (restore <= 0) break;
+      const batch = item.batches[idx];
+      const canRestore = Math.max(0, Number(batch.fifoDeducted) || 0);
+      if (canRestore > 0) {
+        const putBack = Math.min(canRestore, restore);
+        batch.qty = (Number(batch.qty) || 0) + putBack;
+        batch.fifoDeducted = canRestore - putBack;
+        if (batch.addedToDelivery) {
+          item.deliveryIn = (Number(item.deliveryIn) || 0) + putBack;
+        }
+        restore -= putBack;
+      }
+    }
+  }
+}
+
+function getStorageEnding(item) {
+  const unposted = getUnpostedBatchQty(item);
+  return Math.max(0, (Number(item.deliveryIn) || 0) + unposted);
+}
+
+function getBarUsed(item) {
+  const start = Number(item.barStart) || 0;
+  const current = Number(item.barOpen) || 0;
+  return Math.max(0, start - current);
+}
+
+function getExpiryStatus(item) {
+  const dates = (item.batches || []).map(b => b.exp).filter(Boolean).sort();
+  if (!dates.length) return { label: 'No Exp Set', cls: 'b-ok', alert: false };
+  const earliest = dates[0];
+  const diffDays = Math.ceil((new Date(earliest) - new Date(appState.date)) / 86400000);
+  if (diffDays < 0) return { label: `EXPIRED (${earliest})`, cls: 'b-exp', alert: true };
+  if (diffDays <= 7) return { label: `Exp Soon (${earliest})`, cls: 'b-warn', alert: true };
+  return { label: `Exp: ${earliest}`, cls: 'b-ok', alert: false };
+}
+
+function render() {
+  document.getElementById('shiftDate').value = appState.date;
+  document.getElementById('shiftSelect').value = appState.shift;
+  document.getElementById('cloudBadge').textContent = appState.syncUrl ? 'Cloud Ready' : 'Local Mode';
+  document.getElementById('printMetaLine').textContent =
+    `Branch: ${appState.branch} | Date: ${appState.date} | Shift: ${appState.shift}`;
+
+  const categories = ['All', 'Coffee Beans', 'Milks', 'Pastries & Chocolates', 'Bottled Beverages'];
+  document.getElementById('catTabs').innerHTML = categories.map(c =>
+    `<button class="cat-tab ${activeCat === c ? 'active' : ''}" onclick="setCat('${c}')">${c}</button>`
+  ).join('');
+
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  const visibleItems = appState.items.filter(item => {
+    if (appState.deletedProductIds.includes(item.id)) return false;
+    if (activeCat !== 'All' && item.cat !== activeCat) return false;
+    if (q && !item.name.toLowerCase().includes(q) && !item.id.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  let totStorage = 0, totBarQty = 0, totBarUsed = 0, totAlerts = 0;
+  appState.items.forEach(it => {
+    if (appState.deletedProductIds.includes(it.id)) return;
+    totStorage += getStorageEnding(it);
+    totBarQty += Number(it.barOpen) || 0;
+    totBarUsed += getBarUsed(it);
+    if (getExpiryStatus(it).alert) totAlerts++;
+  });
+  document.getElementById('kpiStorage').textContent = totStorage;
+  document.getElementById('kpiBar').textContent = totBarQty;
+  document.getElementById('kpiUsed').textContent = totBarUsed;
+  document.getElementById('kpiAlerts').textContent = totAlerts;
+
+  const grouped = {};
+  visibleItems.forEach(item => {
+    if (!grouped[item.cat]) grouped[item.cat] = [];
+    grouped[item.cat].push(item);
+  });
+
+  let html = '';
+  for (const [cat, items] of Object.entries(grouped)) {
+    html += `<div class="cat-banner"><span>${cat}</span><span>${items.length} items</span></div>`;
+    items.forEach(item => {
+      const stEnd = getStorageEnding(item);
+      const batchSum = getBatchQtySum(item);
+      const unpostedSum = getUnpostedBatchQty(item);
+      const barQty = Number(item.barOpen) || 0;
+      const barUsed = getBarUsed(item);
+      const expInfo = getExpiryStatus(item);
+      const isBatchOpen = !!openBatches[item.id] || (item.batches && item.batches.length > 0);
+      const batchCount = (item.batches || []).length;
+      const hasPending = (item.batches || []).some(b => !b.addedToDelivery && (Number(b.qty) || 0) > 0);
+
+      html += `
+      <div class="card">
+        <div class="card-hdr">
+          <div>
+            <div class="prod-title">${item.name}</div>
+            <div class="prod-meta">
+              <span>${item.id}</span>
+              <span class="badge ${expInfo.cls}">${expInfo.label}</span>
+              ${batchCount ? `<span>• ${batchCount} batch (${batchSum} total)</span>` : ''}
+            </div>
+          </div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
+            <button class="btn btn-crema btn-sm" onclick="addBatch('${item.id}')">+ Add Item / Batch #</button>
+            <button class="btn btn-outline btn-sm" onclick="toggleBatch('${item.id}')">📦 Batches (${batchCount})</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteProduct('${item.id}')">🗑️</button>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="zone">
+            <div>
+              <div class="zone-title"><span>📦 Storage</span><span>Total: ${stEnd}</span></div>
+              ${stepperRow(item.id, 'deliveryIn', '+ Delivery In', item.deliveryIn)}
+              ${stepperRow(item.id, 'restockToBar', '→ To Bar', item.restockToBar)}
+              ${unpostedSum > 0 ? `<div class="calc-line" style="border-top:none;margin-top:0;padding-top:0;"><span>Pending Batch Qty</span><strong>+${unpostedSum}</strong></div>` : ''}
+            </div>
+            <div class="calc-line"><span>Total Storage</span><strong>${stEnd}</strong></div>
+          </div>
+
+          <div class="zone">
+            <div>
+              <div class="zone-title"><span>☕ Bar</span><span>Qty: ${barQty}</span></div>
+              ${stepperRow(item.id, 'barOpen', 'Bar Qty', item.barOpen)}
+              <div class="calc-line" style="border-top:none;margin-top:6px;"><span>Bar Used</span><strong>${barUsed}</strong></div>
+            </div>
+            <div class="calc-line"><span>All Stock (Stg+Bar)</span><strong>${stEnd + barQty}</strong></div>
+          </div>
+        </div>
+
+        <div class="batch-panel ${isBatchOpen ? 'open' : ''}">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
+            <strong style="font-size:11px;color:var(--espresso);">FIFO Auto-Deduct by Earliest Prod Date • Add Batch # → Delivery In</strong>
+            <div style="display:flex;gap:4px;">
+              ${hasPending ? `<button class="btn btn-ok btn-sm" onclick="addAllBatchesToDelivery('${item.id}')">📥 Add All to Delivery In</button>` : ''}
+              <button class="btn btn-espresso btn-sm" onclick="addBatch('${item.id}')">+ Add Batch #</button>
+            </div>
+          </div>
+          ${(item.batches || []).length ? `
+            <div class="batch-hdr-row">
+              <span>Batch #</span>
+              <span>Qty</span>
+              <span>Prod Date</span>
+              <span>Exp Date</span>
+              <span>Delivery In</span>
+            </div>
+          ` : ''}
+          ${(item.batches || []).map((b, idx) => `
+            <div class="batch-item">
+              <input type="text" placeholder="Batch #" value="${b.code || ''}" onchange="updateBatch('${item.id}',${idx},'code',this.value)" />
+              <input type="number" placeholder="Qty" min="0" value="${b.qty || 0}" onchange="updateBatch('${item.id}',${idx},'qty',Number(this.value))" />
+              <input type="date" title="Prod Date" value="${b.prod || ''}" onchange="updateBatch('${item.id}',${idx},'prod',this.value)" />
+              <input type="date" title="Exp Date" value="${b.exp || ''}" onchange="updateBatch('${item.id}',${idx},'exp',this.value)" />
+              <div class="batch-actions">
+                ${b.addedToDelivery
+                  ? `<span class="posted-tag" title="Already added to Delivery In">✓ In Deliv</span>`
+                  : `<button class="btn btn-ok btn-sm" title="Add this batch qty to Delivery In" onclick="addBatchToDelivery('${item.id}',${idx})">+ Deliv In</button>`
+                }
+                <button class="btn btn-danger btn-sm" onclick="removeBatch('${item.id}',${idx})">✕</button>
+              </div>
+            </div>
+          `).join('') || '<div style="font-size:11px;color:var(--muted);">Click "+ Add Item / Batch #" to log a batch number, then click "+ Deliv In" to add its qty to Delivery In.</div>'}
+          ${(item.batches || []).length ? `
+            <div class="batch-total-bar">
+              <span>Total across ${batchCount} Batch(es): ${batchSum}</span>
+              <span>Delivery In: ${item.deliveryIn} | Total Storage: ${stEnd}</span>
+            </div>
+          ` : ''}
+        </div>
+      </div>`;
+    });
+  }
+  document.getElementById('productList').innerHTML = html || '<p style="text-align:center;color:var(--muted);">No products found.</p>';
+}
+
+function stepperRow(id, field, label, val) {
+  return `
+    <div class="field-row">
+      <span>${label}</span>
+      <div class="stepper">
+        <button onclick="stepVal('${id}','${field}',-1)">−</button>
+        <input type="number" value="${val}" onchange="setVal('${id}','${field}',this.value)" />
+        <button onclick="stepVal('${id}','${field}',1)">+</button>
+      </div>
+    </div>`;
+}
+
+function applyFieldChange(item, field, newVal) {
+  const cleanVal = Math.max(0, Number(newVal) || 0);
+  const oldVal = Number(item[field]) || 0;
+  const diff = cleanVal - oldVal;
+  item[field] = cleanVal;
+
+  if (field === 'restockToBar') {
+    applyFifoToBarTransfer(item, diff);
+    item.barOpen = Math.max(0, (Number(item.barOpen) || 0) + diff);
+    item.barStart = Math.max(item.barOpen, (Number(item.barStart) || 0) + diff);
+  } else if (field === 'barOpen') {
+    if (cleanVal > (Number(item.barStart) || 0)) {
+      item.barStart = cleanVal;
+    }
+  }
+}
+
+function stepVal(id, field, delta) {
+  const item = appState.items.find(i => i.id === id);
+  if (!item) return;
+  const nextVal = Math.max(0, (Number(item[field]) || 0) + delta);
+  applyFieldChange(item, field, nextVal);
+  persist();
+  render();
+}
+
+function setVal(id, field, raw) {
+  const item = appState.items.find(i => i.id === id);
+  if (!item) return;
+  applyFieldChange(item, field, raw);
+  persist();
+  render();
+}
+
+function setCat(c) { activeCat = c; render(); }
+function toggleBatch(id) {
+  const item = appState.items.find(i => i.id === id);
+  const currentlyOpen = !!openBatches[id] || (item && item.batches && item.batches.length > 0);
+  openBatches[id] = !currentlyOpen;
+  render();
+}
+
+function addBatch(id) {
+  const item = appState.items.find(i => i.id === id);
+  if (!item) return;
+  item.batches.push({
+    code: `BATCH-${item.batches.length + 1}`,
+    qty: 0,
+    prod: appState.date,
+    exp: '',
+    addedToDelivery: false
+  });
+  openBatches[id] = true;
+  persist();
+  render();
+}
+
+function updateBatch(id, idx, key, val) {
+  const item = appState.items.find(i => i.id === id);
+  if (!item || !item.batches[idx]) return;
+  const batch = item.batches[idx];
+
+  // If this batch was already added to Delivery In and its qty changes, adjust deliveryIn by the difference
+  if (key === 'qty' && batch.addedToDelivery) {
+    const newQty = Math.max(0, Number(val) || 0);
+    const oldQty = Number(batch.qty) || 0;
+    const diff = newQty - oldQty;
+    item.deliveryIn = Math.max(0, (Number(item.deliveryIn) || 0) + diff);
+    batch.qty = newQty;
+  } else {
+    batch[key] = key === 'qty' ? Math.max(0, Number(val) || 0) : val;
+  }
+  persist();
+  render();
+}
+
+function addBatchToDelivery(id, idx) {
+  const item = appState.items.find(i => i.id === id);
+  if (!item || !item.batches[idx]) return;
+  const batch = item.batches[idx];
+  const qty = Math.max(0, Number(batch.qty) || 0);
+  if (qty <= 0) {
+    showToast('Lagyan muna ng Qty ang batch bago i-add sa Delivery In.');
+    return;
+  }
+  if (batch.addedToDelivery) return;
+  item.deliveryIn = (Number(item.deliveryIn) || 0) + qty;
+  batch.addedToDelivery = true;
+  persist();
+  render();
+  showToast(`Added +${qty} (${batch.code || 'Batch'}) to Delivery In!`);
+}
+
+function addAllBatchesToDelivery(id) {
+  const item = appState.items.find(i => i.id === id);
+  if (!item) return;
+  let addedTotal = 0;
+  item.batches.forEach(b => {
+    const q = Math.max(0, Number(b.qty) || 0);
+    if (!b.addedToDelivery && q > 0) {
+      addedTotal += q;
+      b.addedToDelivery = true;
+    }
+  });
+  if (addedTotal > 0) {
+    item.deliveryIn = (Number(item.deliveryIn) || 0) + addedTotal;
+    persist();
+    render();
+    showToast(`Added +${addedTotal} from batches to Delivery In!`);
+  } else {
+    showToast('Walang bagong batch qty na ia-add.');
+  }
+}
+
+function removeBatch(id, idx) {
+  const item = appState.items.find(i => i.id === id);
+  if (!item || !item.batches[idx]) return;
+  const batch = item.batches[idx];
+  if (batch.addedToDelivery) {
+    item.deliveryIn = Math.max(0, (Number(item.deliveryIn) || 0) - (Number(batch.qty) || 0));
+  }
+  item.batches.splice(idx, 1);
+  persist();
+  render();
+}
+
+function shiftRollover() {
+  if (!confirm(`Complete ${appState.shift} rollover and carry remaining Bar Qty & Total Storage to next shift?`)) return;
+  const snapshot = appState.items
+    .filter(i => !appState.deletedProductIds.includes(i.id))
+    .map(i => ({
+      timestamp: new Date().toISOString(),
+      date: appState.date,
+      shift: appState.shift,
+      id: i.id,
+      name: i.name,
+      storageEnd: getStorageEnding(i),
+      barQty: Number(i.barOpen) || 0,
+      barUsed: getBarUsed(i)
+    }));
+  appState.logs.push(...snapshot);
+
+  appState.items.forEach(i => {
+    const stEnd = getStorageEnding(i);
+    // Keep batches that still have remaining qty > 0 so Batch #, Prod Date, and Exp Date carry over across shifts
+    i.batches = (i.batches || [])
+      .filter(b => (Number(b.qty) || 0) > 0)
+      .map(b => ({
+        code: b.code || '',
+        qty: Math.max(0, Number(b.qty) || 0),
+        prod: b.prod || '',
+        exp: b.exp || '',
+        addedToDelivery: true,
+        fifoDeducted: 0
+      }));
+    // Carry remaining storage forward in Delivery In without double-counting remaining batch qty
+    i.deliveryIn = stEnd;
+    i.restockToBar = 0;
+    i.directDeducted = 0;
+    i.barStart = Number(i.barOpen) || 0;
+  });
+
+  if (appState.shift === 'Shift 1') {
+    appState.shift = 'Shift 2';
+  } else {
+    appState.shift = 'Shift 1';
+    appState.date = new Date().toISOString().slice(0, 10);
+  }
+  persist();
+  render();
+  showToast(`Rolled over to ${appState.shift}!`);
+}
+
+function deleteProduct(id) {
+  const item = appState.items.find(i => i.id === id);
+  if (!item) return;
+  if (!confirm(`Delete "${item.name}" from ${item.cat}?`)) return;
+  lastDeletedBackup = JSON.parse(JSON.stringify(item));
+  if (!appState.deletedProductIds.includes(id)) {
+    appState.deletedProductIds.push(id);
+  }
+  persist();
+  render();
+  showToast(`Deleted ${item.name}`, true);
+}
+
+function undoDelete() {
+  if (!lastDeletedBackup) return;
+  appState.deletedProductIds = appState.deletedProductIds.filter(x => x !== lastDeletedBackup.id);
+  if (!appState.items.some(i => i.id === lastDeletedBackup.id)) {
+    appState.items.push(lastDeletedBackup);
+  }
+  lastDeletedBackup = null;
+  persist();
+  render();
+  showToast('Product restored!');
+}
+
+function restoreItem(id) {
+  appState.deletedProductIds = appState.deletedProductIds.filter(x => x !== id);
+  const base = BASE_CATALOG.find(b => b.id === id);
+  if (base && !appState.items.some(i => i.id === id)) {
+    appState.items.push(defaultItemState(base));
+  }
+  persist();
+  render();
+  renderDeletedList();
+}
+
+function restoreAllBase() {
+  appState.deletedProductIds = [];
+  BASE_CATALOG.forEach(base => {
+    if (!appState.items.some(i => i.id === base.id)) {
+      appState.items.push(defaultItemState(base));
+    }
+  });
+  persist();
+  render();
+  renderDeletedList();
+  showToast('All 35 base products restored!');
+}
+
+function openReportModal() {
+  const activeItems = appState.items.filter(i => !appState.deletedProductIds.includes(i.id));
+  document.getElementById('reportSummaryMeta').textContent =
+    `Branch: ${appState.branch} • Date: ${appState.date} • ${appState.shift} • Active Products: ${activeItems.length}`;
+
+  document.getElementById('reportTableBody').innerHTML = activeItems.map(i => {
+    const stEnd = getStorageEnding(i);
+    const bSum = getBatchQtySum(i);
+    const barQty = Number(i.barOpen) || 0;
+    const used = getBarUsed(i);
+    return `<tr>
+      <td><strong>${i.name}</strong></td>
+      <td>${i.deliveryIn}</td>
+      <td>${bSum}</td>
+      <td>${i.restockToBar}</td>
+      <td><strong>${stEnd}</strong></td>
+      <td><strong>${barQty}</strong></td>
+      <td>${used}</td>
+      <td>${stEnd + barQty}</td>
+    </tr>`;
+  }).join('');
+
+  const logs = appState.logs || [];
+  document.getElementById('logCount').textContent = logs.length;
+  const recentLogs = logs.slice(-20).reverse();
+  document.getElementById('rolloverHistoryBox').innerHTML = recentLogs.length
+    ? recentLogs.map(l => `<div>• [${l.date} ${l.shift}] <strong>${l.name}</strong> — Storage: ${l.storageEnd}, Bar Qty: ${l.barQty}, Used: ${l.barUsed}</div>`).join('')
+    : 'No rollover history archived yet.';
+
+  document.getElementById('reportModal').classList.add('open');
+}
+
+function saveAsPDF() {
+  closeModal('reportModal');
+  setTimeout(() => {
+    window.print();
+  }, 150);
+}
+
+function copyReportText() {
+  const activeItems = appState.items.filter(i => !appState.deletedProductIds.includes(i.id));
+  const lines = [
+    `☕ ${appState.branch} — INVENTORY REPORT (${appState.date} | ${appState.shift})`,
+    '----------------------------------------'
+  ];
+  activeItems.forEach(i => {
+    const stEnd = getStorageEnding(i);
+    const barQty = Number(i.barOpen) || 0;
+    const used = getBarUsed(i);
+    lines.push(`${i.name}: Storage=${stEnd} | Bar Qty=${barQty} | Used=${used}`);
+  });
+  navigator.clipboard?.writeText(lines.join('\n'));
+  showToast('Report copied to clipboard!');
+}
+
+function openSettings() {
+  document.getElementById('branchInput').value = appState.branch || '';
+  document.getElementById('syncUrlInput').value = appState.syncUrl || '';
+  renderDeletedList();
+  document.getElementById('settingsModal').classList.add('open');
+}
+
+function renderDeletedList() {
+  const container = document.getElementById('deletedList');
+  if (!appState.deletedProductIds.length) {
+    container.innerHTML = 'No deleted products.';
+    return;
+  }
+  container.innerHTML = appState.deletedProductIds.map(id => {
+    const found = appState.items.find(i => i.id === id) || BASE_CATALOG.find(b => b.id === id);
+    const label = found ? `${found.name} (${found.cat})` : id;
+    return `<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid #eee;">
+      <span>${label}</span>
+      <button class="btn btn-outline btn-sm" onclick="restoreItem('${id}')">↩ Restore</button>
+    </div>`;
+  }).join('');
+}
+
+function saveSettings() {
+  appState.branch = document.getElementById('branchInput').value.trim() || 'Main Branch';
+  appState.syncUrl = document.getElementById('syncUrlInput').value.trim();
+  persist();
+  render();
+  closeModal('settingsModal');
+  showToast('Settings saved!');
+}
+
+function openAddProduct() {
+  document.getElementById('newProdName').value = '';
+  document.getElementById('newProdStorage').value = '0';
+  document.getElementById('newProdBar').value = '0';
+  document.getElementById('newProdDate').value = appState.date;
+  document.getElementById('newProdExp').value = '';
+  document.getElementById('addModal').classList.add('open');
+}
+
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+function addNewProduct() {
+  const name = document.getElementById('newProdName').value.trim();
+  const cat = document.getElementById('newProdCat').value;
+  const initDeliv = Math.max(0, Number(document.getElementById('newProdStorage').value) || 0);
+  const initBar = Math.max(0, Number(document.getElementById('newProdBar').value) || 0);
+  const prodDate = document.getElementById('newProdDate').value;
+  const expDate = document.getElementById('newProdExp').value;
+
+  if (!name) {
+    showToast('Please enter a product name.');
+    return;
+  }
+
+  const id = 'CUST-' + Date.now().toString().slice(-4);
+  const newItem = defaultItemState({ id, name, cat });
+  newItem.deliveryIn = initDeliv;
+  newItem.barStart = initBar;
+  newItem.barOpen = initBar;
+
+  if (expDate) {
+    newItem.batches.push({
+      code: 'BATCH-1',
+      qty: initDeliv,
+      prod: prodDate || appState.date,
+      exp: expDate,
+      addedToDelivery: initDeliv > 0
+    });
+  }
+
+  appState.items.push(newItem);
+  activeCat = 'All';
+  persist();
+  render();
+  closeModal('addModal');
+  showToast(`Added "${name}" to ${cat}!`);
+}
+
+function updateMeta() {
+  appState.date = document.getElementById('shiftDate').value;
+  appState.shift = document.getElementById('shiftSelect').value;
+  persist();
+  render();
+}
+
+async function syncToCloud(manual) {
+  if (!appState.syncUrl) {
+    if (manual) showToast('Add Apps Script URL in Settings first.');
+    return;
+  }
+  const badge = document.getElementById('cloudBadge');
+  badge.textContent = 'Syncing...';
+  try {
+    await fetch(appState.syncUrl, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(appState)
+    });
+    badge.textContent = 'Cloud: Synced ✓';
+    if (manual) showToast('Synced to Google Sheet!');
+  } catch (e) {
+    badge.textContent = 'Sync Error';
+    if (manual) showToast('Cloud sync failed.');
+  }
+}
+
+async function pullFromCloud() {
+  if (!appState.syncUrl) return showToast('Enter Web App URL first.');
+  try {
+    const res = await fetch(appState.syncUrl);
+    const data = await res.json();
+    if (data && Array.isArray(data.items)) {
+      appState = data;
+      persist(false);
+      render();
+      closeModal('settingsModal');
+      showToast('Pulled latest data from Cloud!');
+    } else {
+      showToast('No saved cloud state found yet.');
+    }
+  } catch (e) {
+    showToast('Could not fetch from Cloud URL.');
+  }
+}
+
+function exportCSV() {
+  const rows = [['Date','Shift','Code','Product','Category','Delivery In','Batches Qty','To Bar','Total Storage','Bar Qty','Bar Used','All Stock']];
+  appState.items.forEach(i => {
+    if (appState.deletedProductIds.includes(i.id)) return;
+    const stEnd = getStorageEnding(i);
+    const batchSum = getBatchQtySum(i);
+    const barQty = Number(i.barOpen) || 0;
+    const barUsed = getBarUsed(i);
+    rows.push([appState.date, appState.shift, i.id, `"${i.name}"`, `"${i.cat}"`, i.deliveryIn, batchSum, i.restockToBar, stEnd, barQty, barUsed, stEnd + barQty]);
+  });
+  const blob = new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `cafe-inventory-${appState.date}-${appState.shift.replace(/\s+/g,'')}.csv`;
+  a.click();
+}
+
+function showToast(msg, withUndo = false) {
+  const t = document.getElementById('toast');
+  document.getElementById('toastMsg').textContent = msg;
+  document.getElementById('toastUndoBtn').style.display = withUndo ? 'inline-block' : 'none';
+  t.classList.add('show');
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => t.classList.remove('show'), 4000);
+}
+
+render();
+</script>
+</body>
+</html>
